@@ -114,12 +114,13 @@ class RegistrationFieldsTest(unittest.TestCase):
         self.assertIs(params[-1], True)
         self.assertTrue(connection.committed)
 
-    def test_registration_notifies_client_that_data_is_processing(self):
+    def test_registration_schedules_notification_without_waiting_for_email(self):
         connection = RecordingConnection()
+        worker = Mock()
 
         with (
             patch.object(app_module, "conectar", return_value=connection),
-            patch.object(app_module, "enviar_correo_estado") as enviar,
+            patch.object(app_module.threading, "Thread", return_value=worker) as thread,
         ):
             response = self.client.post(
                 "/api/registro",
@@ -128,7 +129,13 @@ class RegistrationFieldsTest(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        enviar.assert_called_once_with(42, 7, "PENDIENTE")
+        self.assertEqual(response.get_json()["cliente_id"], 42)
+        thread.assert_called_once_with(
+            target=app_module._notificar_registro,
+            args=(42, 7),
+            daemon=True,
+        )
+        worker.start.assert_called_once()
 
     def test_registration_succeeds_even_when_email_delivery_fails(self):
         connection = RecordingConnection()
