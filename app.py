@@ -1,5 +1,6 @@
 import os
 import secrets
+import threading
 import uuid
 from datetime import date
 import math
@@ -460,15 +461,24 @@ def crear_cliente():
     if not exito:
         return jsonify({"error": str(excepcion)}), 500
 
-    # Avisar al cliente que sus datos fueron recibidos y estan en procesamiento.
-    # El registro es publico: el dueno viene del enlace, no de la sesion.
-    # Es best-effort: un fallo de correo no debe revertir un registro exitoso.
-    try:
-        enviar_correo_estado(nuevo_id, propietario_id, "PENDIENTE")
-    except Exception as error:
-        print(f"[Kreditmx] No se pudo notificar el registro: {error}")
+    # The public response must not wait on outbound email connectivity.
+    threading.Thread(
+        target=_notificar_registro,
+        args=(nuevo_id, propietario_id),
+        daemon=True,
+    ).start()
 
     return jsonify({"success": True, "cliente_id": nuevo_id})
+
+
+def _notificar_registro(cliente_id, propietario_id):
+    """Send the registration email after the client response has completed."""
+    try:
+        enviado, detalle = enviar_correo_estado(cliente_id, propietario_id, "PENDIENTE")
+        if not enviado:
+            print(f"[Kreditmx] No se pudo notificar el registro: {detalle}")
+    except Exception as error:
+        print(f"[Kreditmx] No se pudo notificar el registro: {error}")
 
 
 @app.get("/api/admin/resumen")
