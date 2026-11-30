@@ -16,11 +16,11 @@ app = Flask(__name__)
 
 app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 
-# Configuraci├│n de seguridad para sesiones
+# Configuración de seguridad para sesiones
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-# Activar cookies seguras cuando estamos en producci├│n
+# Activar cookies seguras cuando estamos en producción
 app.config["SESSION_COOKIE_SECURE"] = (
     os.getenv("APP_ENV", "").lower() == "production"
 )
@@ -62,16 +62,16 @@ try:
     )
     conexion.commit()
 
-    # Los enlaces guardan qui├®n los gener├│, para que los clientes que se
-    # registran desde el formulario p├║blico queden asociados a ese admin.
+    # Los enlaces guardan quién los generó, para que los clientes que se
+    # registran desde el formulario público queden asociados a ese admin.
     cursor.execute(
         "ALTER TABLE enlaces_registro "
         "ADD COLUMN IF NOT EXISTS creado_por BIGINT REFERENCES usuarios (id) ON DELETE SET NULL"
     )
     conexion.commit()
 
-    # Reparaci├│n: clientes registrados por el formulario p├║blico antes de esta
-    # correcci├│n quedaron con creado_por NULL y no aparecian en el panel.
+    # Reparación: clientes registrados por el formulario público antes de esta
+    # corrección quedaron con creado_por NULL y no aparecian en el panel.
     # Se asignan al primer admin (por ahora solo hay un usuario del sistema).
     cursor.execute(
         "UPDATE clientes SET creado_por = (SELECT MIN(id) FROM usuarios) "
@@ -79,7 +79,7 @@ try:
     )
     conexion.commit()
 
-    # Tabla de retiros de inversi├│n (para que la inversi├│n sea editable:
+    # Tabla de retiros de inversión (para que la inversión sea editable:
     # agregar, modificar y retirar capital del fondo).
     retiros_sql = (
     "CREATE TABLE IF NOT EXISTS retiros_inversiones ("
@@ -146,14 +146,14 @@ def archivo_subido(filename):
 
 @app.get("/api/clientes/<int:cliente_id>/foto/<lado>")
 def foto_cliente(cliente_id, lado):
-    """Sirve la identificaci├│n o el comprobante guardado en la base de datos."""
+    """Sirve la identificación o el comprobante guardado en la base de datos."""
     columnas = {
         "frente": ("foto_frente_data", "foto_frente_tipo", "foto_frente"),
         "reverso": ("foto_reverso_data", "foto_reverso_tipo", "foto_reverso"),
         "domicilio": ("comprobante_domicilio_data", "comprobante_domicilio_tipo", "NULL"),
     }
     if lado not in columnas:
-        return jsonify({"error": "Lado no v├ílido."}), 400
+        return jsonify({"error": "Lado no válido."}), 400
 
     columna_data, columna_tipo, columna_archivo = columnas[lado]
     conexion = conectar()
@@ -187,21 +187,21 @@ def foto_cliente(cliente_id, lado):
 
 
 def respuesta_base_no_disponible():
-    return jsonify({"error": "La base de datos no est├í disponible."}), 503
+    return jsonify({"error": "La base de datos no está disponible."}), 503
 
 
 # ------------------------------------------------------------
-# AUTENTICACI├ôN DE ADMINISTRADORES
+# AUTENTICACIÓN DE ADMINISTRADORES
 # ------------------------------------------------------------
 def login_requerido(funcion):
-    """Protege rutas: exige sesi├│n iniciada como administrador."""
+    """Protege rutas: exige sesión iniciada como administrador."""
     from functools import wraps
 
     @wraps(funcion)
     def envuelto(*argumentos, **kwargs):
         if not session.get("usuario_id"):
             if request.path.startswith("/api/"):
-                return jsonify({"error": "No autorizado. Inicia sesi├│n."}), 401
+                return jsonify({"error": "No autorizado. Inicia sesión."}), 401
             return redirect(url_for("login"))
         return funcion(*argumentos, **kwargs)
 
@@ -219,13 +219,13 @@ def registro_admin():
     contrasena = datos.get("contrasena") or ""
 
     if not all((nombre_completo, usuario, correo, contrasena)):
-        return jsonify({"error": "Completa nombre completo, usuario, correo y contrase├▒a."}), 400
+        return jsonify({"error": "Completa nombre completo, usuario, correo y contraseña."}), 400
     if len(contrasena) < 8:
-        return jsonify({"error": "La contrase├▒a debe tener al menos 8 caracteres."}), 400
+        return jsonify({"error": "La contraseña debe tener al menos 8 caracteres."}), 400
     if "@" not in correo or "." not in correo.split("@", 1)[1]:
-        return jsonify({"error": "Ingresa un correo v├ílido."}), 400
+        return jsonify({"error": "Ingresa un correo válido."}), 400
     if not usuario.replace(".", "").replace("_", "").isalnum():
-        return jsonify({"error": "El usuario solo puede tener letras, n├║meros, puntos y guiones."}), 400
+        return jsonify({"error": "El usuario solo puede tener letras, números, puntos y guiones."}), 400
 
     conexion = conectar()
     try:
@@ -244,9 +244,9 @@ def registro_admin():
         conexion.rollback()
         mensaje = str(error)
         if "usuarios_usuario_key" in mensaje:
-            return jsonify({"error": "Ese nombre de usuario ya est├í registrado."}), 409
+            return jsonify({"error": "Ese nombre de usuario ya está registrado."}), 409
         if "usuarios_correo_key" in mensaje:
-            return jsonify({"error": "Ese correo ya est├í registrado."}), 409
+            return jsonify({"error": "Ese correo ya está registrado."}), 409
         return jsonify({"error": mensaje}), 500
     finally:
         conexion.close()
@@ -264,7 +264,7 @@ def api_login():
     contrasena = datos.get("contrasena") or ""
 
     if not usuario or not contrasena:
-        return jsonify({"error": "Ingresa usuario y contrase├▒a."}), 400
+        return jsonify({"error": "Ingresa usuario y contraseña."}), 400
 
     conexion = conectar()
     try:
@@ -278,7 +278,7 @@ def api_login():
         conexion.close()
 
     if not fila or not check_password_hash(fila[1], contrasena):
-        return jsonify({"error": "Usuario o contrase├▒a incorrectos."}), 401
+        return jsonify({"error": "Usuario o contraseña incorrectos."}), 401
 
     session["usuario_id"] = fila[0]
     session.permanent = True
@@ -294,7 +294,7 @@ def api_logout():
 @app.get("/api/sesion")
 @login_requerido
 def api_sesion():
-    # Comprobacion ligera de sesion para la guarda client-side (bfcache / cambio de pesta├▒a).
+    # Comprobacion ligera de sesion para la guarda client-side (bfcache / cambio de pestaña).
     return jsonify({"autenticado": True})
 
 
@@ -351,7 +351,7 @@ def crear_cliente():
         "fecha_nacimiento": request.form.get("fecha_nacimiento", "").strip(),
         "direccion": request.form.get("direccion", "").strip(),
         "telefono": request.form.get("telefono", "").strip(),
-        "banco": request.form.get("banco", "").strip(),
+        "banco": "No especificado",
         "cuenta": request.form.get("cuenta", "").strip(),
         "correo": request.form.get("correo", "").strip().lower(),
         "ingreso_mensual": request.form.get("ingreso_mensual", "").strip(),
@@ -360,7 +360,7 @@ def crear_cliente():
     foto_frente = request.files.get("fotoFrente") or request.files.get("foto_frente")
     foto_reverso = request.files.get("fotoReverso") or request.files.get("foto_reverso")
     comprobante_domicilio = request.files.get("comprobante_domicilio")
-    autoriza_historial = request.form.get("autoriza_historial", "").lower() in ("true", "1", "on", "si", "s├¡")
+    autoriza_historial = request.form.get("autoriza_historial", "").lower() in ("true", "1", "on", "si", "sí")
 
     if (
         not token
@@ -372,25 +372,25 @@ def crear_cliente():
     ):
         return jsonify({"error": "Completa todos los datos y documentos requeridos."}), 400
     if "@" not in campos["correo"] or "." not in campos["correo"].split("@", 1)[1]:
-        return jsonify({"error": "Ingresa un correo electr├│nico v├ílido."}), 400
+        return jsonify({"error": "Ingresa un correo electrónico válido."}), 400
     if len(campos["curp"]) != 18 or not campos["curp"].isalnum():
         return jsonify({"error": "La CURP debe contener exactamente 18 caracteres."}), 400
     if len(campos["telefono"]) != 10 or not campos["telefono"].isdigit():
-        return jsonify({"error": "El tel├®fono debe contener exactamente 10 d├¡gitos."}), 400
-    if len(campos["cuenta"]) != 18 or not campos["cuenta"].isdigit():
-        return jsonify({"error": "La CLABE debe contener exactamente 18 d├¡gitos."}), 400
+        return jsonify({"error": "El teléfono debe contener exactamente 10 dígitos."}), 400
+    if not 10 <= len(campos["cuenta"]) <= 20 or not campos["cuenta"].isdigit():
+        return jsonify({"error": "La CLABE o el número de cuenta debe tener entre 10 y 20 dígitos."}), 400
     try:
         ingreso_mensual = float(campos["ingreso_mensual"])
     except ValueError:
-        return jsonify({"error": "Ingresa un ingreso mensual v├ílido."}), 400
+        return jsonify({"error": "Ingresa un ingreso mensual válido."}), 400
     if ingreso_mensual < 0:
         return jsonify({"error": "El ingreso mensual no puede ser negativo."}), 400
 
     tipos_imagen = {"image/jpeg", "image/png", "image/webp"}
     tipos_comprobante = tipos_imagen | {"application/pdf"}
     archivos_formulario = (
-        (foto_frente, tipos_imagen, "identificaci├│n frontal"),
-        (foto_reverso, tipos_imagen, "identificaci├│n posterior"),
+        (foto_frente, tipos_imagen, "identificación frontal"),
+        (foto_reverso, tipos_imagen, "identificación posterior"),
         (comprobante_domicilio, tipos_comprobante, "comprobante de domicilio"),
     )
     archivos = []
@@ -414,12 +414,12 @@ def crear_cliente():
         registro = cursor.fetchone()
 
         if not registro:
-            return jsonify({"error": "El enlace de registro no es v├ílido."}), 404
+            return jsonify({"error": "El enlace de registro no es válido."}), 404
         if registro[0]:
             return jsonify({"error": "Este enlace de registro ya fue utilizado."}), 409
 
-        # El cliente queda asociado al admin que gener├│ el enlace
-        # (la sesi├│n no existe porque el registro es p├║blico).
+        # El cliente queda asociado al admin que generó el enlace
+        # (la sesión no existe porque el registro es público).
         propietario_id = registro[1] or session.get("usuario_id")
 
         cursor.execute(
@@ -583,7 +583,6 @@ def actualizar_cliente(cliente_id):
             return jsonify({"error": "El ingreso mensual no puede ser negativo."}), 400
         actualizaciones["ingreso_mensual"] = ingreso
 
-
     if not actualizaciones:
         return jsonify({"error": "No hay datos para actualizar."}), 400
 
@@ -609,12 +608,12 @@ def actualizar_cliente(cliente_id):
 
     respuesta = {"success": True}
 
-    # Si cambi├│ el estado, se notifica al cliente por correo.
+    # Si cambió el estado, se notifica al cliente por correo.
     if "estado" in actualizaciones:
         enviado, detalle = enviar_correo_estado(
             cliente_id, session.get("usuario_id"), actualizaciones["estado"]
         )
-        print(f"[Kreditmx] Notificaci├│n de estado: {detalle}")
+        print(f"[Kreditmx] Notificación de estado: {detalle}")
         respuesta["correo_enviado"] = enviado
         respuesta["correo_detalle"] = detalle
 
@@ -637,7 +636,7 @@ def eliminar_cliente_api(cliente_id):
         fila = cursor.fetchone()
         if not fila:
             return jsonify({"error": "El cliente no existe."}), 404
-        # Un cliente con pr├®stamo vigente (ACTIVO) no se puede eliminar.
+        # Un cliente con préstamo vigente (ACTIVO) no se puede eliminar.
         cursor.execute(
             "SELECT COUNT(*) FROM prestamos WHERE cliente_id = %s AND estado = 'ACTIVO'",
             (cliente_id,),
@@ -666,7 +665,7 @@ def crear_prestamo():
     datos = request.get_json(silent=True) or {}
     requeridos = ("cliente_id", "monto", "porcentaje", "periodicidad", "numero_pagos", "fecha_inicio")
     if any(dato not in datos for dato in requeridos):
-        return jsonify({"error": "Faltan datos del pr├®stamo."}), 400
+        return jsonify({"error": "Faltan datos del préstamo."}), 400
 
     monto = float(datos["monto"])
     porcentaje = float(datos["porcentaje"])
@@ -729,9 +728,9 @@ def cancelar_prestamo(prestamo_id):
         )
         fila = cursor.fetchone()
         if not fila:
-            return jsonify({"error": "El pr├®stamo no existe."}), 404
+            return jsonify({"error": "El préstamo no existe."}), 404
         if fila[0] != "ACTIVO":
-            return jsonify({"error": "El pr├®stamo ya no est├í activo."}), 409
+            return jsonify({"error": "El préstamo ya no está activo."}), 409
         cursor.execute(
             "UPDATE prestamos SET estado = 'CANCELADO' WHERE id = %s",
             (prestamo_id,),
@@ -749,7 +748,7 @@ def cancelar_prestamo(prestamo_id):
 @app.get("/api/prestamos/<int:prestamo_id>")
 @login_requerido
 def obtener_prestamo(prestamo_id):
-    """Devuelve los datos editables de un pr├®stamo."""
+    """Devuelve los datos editables de un préstamo."""
     if not DB_DISPONIBLE:
         return respuesta_base_no_disponible()
 
@@ -766,7 +765,7 @@ def obtener_prestamo(prestamo_id):
         conexion.close()
 
     if not fila:
-        return jsonify({"error": "El pr├®stamo no existe."}), 404
+        return jsonify({"error": "El préstamo no existe."}), 404
 
     return jsonify({
         "id": fila[0],
@@ -783,8 +782,8 @@ def obtener_prestamo(prestamo_id):
 @app.route("/api/prestamos/<int:prestamo_id>", methods=["PUT", "PATCH"])
 @login_requerido
 def actualizar_prestamo(prestamo_id):
-    """Modifica monto, inter├®s, n├║mero de pagos y fecha de un pr├®stamo ACTIVO.
-    El total se recalcula igual que al crear el pr├®stamo."""
+    """Modifica monto, interés, número de pagos y fecha de un préstamo ACTIVO.
+    El total se recalcula igual que al crear el préstamo."""
     if not DB_DISPONIBLE:
         return respuesta_base_no_disponible()
 
@@ -799,9 +798,9 @@ def actualizar_prestamo(prestamo_id):
         )
         fila = cursor.fetchone()
         if not fila:
-            return jsonify({"error": "El pr├®stamo no existe."}), 404
+            return jsonify({"error": "El préstamo no existe."}), 404
         if fila[0] != "ACTIVO":
-            return jsonify({"error": "Solo se pueden editar pr├®stamos activos."}), 409
+            return jsonify({"error": "Solo se pueden editar préstamos activos."}), 409
 
         # Valores actuales como base (solo se cambian los campos enviados).
         cursor.execute(
@@ -818,14 +817,14 @@ def actualizar_prestamo(prestamo_id):
             numero_pagos = int(datos.get("numero_pagos", actual[3]))
             fecha_inicio = str(datos.get("fecha_inicio") or actual[4].isoformat())
         except (TypeError, ValueError):
-            return jsonify({"error": "Datos del pr├®stamo no v├ílidos."}), 400
+            return jsonify({"error": "Datos del préstamo no válidos."}), 400
 
         if monto <= 0 or numero_pagos < 1:
             return jsonify({"error": "El monto debe ser mayor a cero y los pagos al menos uno."}), 400
         if periodicidad not in ("quincenal", "mensual"):
-            return jsonify({"error": "Periodicidad no v├ílida."}), 400
+            return jsonify({"error": "Periodicidad no válida."}), 400
 
-        # Mismo c├ílculo que al crear el pr├®stamo.
+        # Mismo cálculo que al crear el préstamo.
         incremento = (porcentaje / 100) * numero_pagos / 2 * monto
         total = round(monto + incremento)
 
@@ -917,7 +916,7 @@ def listar_pagos_prestamo(prestamo_id):
         )
         prestamo = cursor.fetchone()
         if not prestamo:
-            return jsonify({"error": "El pr├®stamo no existe."}), 404
+            return jsonify({"error": "El préstamo no existe."}), 404
 
         cursor.execute(
             "SELECT numero_pago, fecha_pago, monto, saldo_anterior, nuevo_saldo "
@@ -966,7 +965,7 @@ def crear_pago():
         )
         prestamo = cursor.fetchone()
         if not prestamo:
-            return jsonify({"error": "El pr├®stamo activo no existe."}), 404
+            return jsonify({"error": "El préstamo activo no existe."}), 404
 
         cursor.execute(
             "SELECT COALESCE(SUM(monto), 0) FROM pagos WHERE prestamo_id = %s",
@@ -976,7 +975,7 @@ def crear_pago():
         saldo_anterior = float(prestamo[0]) - total_pagado
         monto = float(datos["monto"])
         if monto <= 0 or monto > saldo_anterior:
-            return jsonify({"error": "El monto supera el saldo pendiente o no es v├ílido."}), 400
+            return jsonify({"error": "El monto supera el saldo pendiente o no es válido."}), 400
 
         nuevo_saldo = round(saldo_anterior - monto)
         cursor.execute(
@@ -1044,7 +1043,7 @@ def obtener_porcentajes(cursor):
 @app.get("/api/usuarios/me")
 @login_requerido
 def usuario_actual():
-    """Datos del usuario en sesi├│n, para el mensaje de bienvenida."""
+    """Datos del usuario en sesión, para el mensaje de bienvenida."""
     if not DB_DISPONIBLE:
         return respuesta_base_no_disponible()
 
@@ -1085,8 +1084,8 @@ def estado_fondo():
 
         # El capital invertido es lo aportado menos lo retirado.
         total_invertido = total_invertido_bruto - total_retirado
-        # Solo cuenta el dinero prestado actualmente vigente (pr├®stamos ACTIVO).
-        # Los pr├®stamos cancelados o liquidados no se descuentan del fondo.
+        # Solo cuenta el dinero prestado actualmente vigente (préstamos ACTIVO).
+        # Los préstamos cancelados o liquidados no se descuentan del fondo.
         cursor.execute(
             "SELECT COALESCE(SUM(monto), 0) FROM prestamos WHERE creado_por = %s AND estado = 'ACTIVO'",
             (usuario_id,),
@@ -1113,7 +1112,7 @@ def estado_fondo():
         ganancia_inversionista_retirada = float(cursor.fetchone()[0])
         para_inversionista = max(para_inversionista - ganancia_inversionista_retirada, 0)
 
-        # Lo que el admin ya retir├│ no cuenta como acumulado pendiente.
+        # Lo que el admin ya retiró no cuenta como acumulado pendiente.
         cursor.execute(
         "SELECT COALESCE(SUM(monto), 0) FROM retiros_ganancias_admin WHERE creado_por = %s",
         (usuario_id,),
@@ -1155,7 +1154,7 @@ def crear_inversion():
     inversionista = (datos.get("inversionista") or "Inversionista").strip()
 
     if monto <= 0:
-        return jsonify({"error": "Ingresa un monto de inversi├│n v├ílido."}), 400
+        return jsonify({"error": "Ingresa un monto de inversión válido."}), 400
 
     conexion = conectar()
     try:
@@ -1201,7 +1200,7 @@ def listar_inversiones():
 @app.route("/api/inversiones/<int:inversion_id>", methods=["PUT", "PATCH"])
 @login_requerido
 def actualizar_inversion(inversion_id):
-    # Modifica el monto o el inversionista de una inversi├│n registrada.
+    # Modifica el monto o el inversionista de una inversión registrada.
     if not DB_DISPONIBLE:
         return respuesta_base_no_disponible()
 
@@ -1215,7 +1214,7 @@ def actualizar_inversion(inversion_id):
         try:
             monto = float(datos["monto"])
         except (TypeError, ValueError):
-            return jsonify({"error": "Ingresa un monto v├ílido."}), 400
+            return jsonify({"error": "Ingresa un monto válido."}), 400
         if monto <= 0:
             return jsonify({"error": "El monto debe ser mayor a cero."}), 400
         actualizaciones["monto"] = monto
@@ -1235,7 +1234,7 @@ def actualizar_inversion(inversion_id):
         )
         fila = cursor.fetchone()
         if not fila:
-            return jsonify({"error": "La inversi├│n no existe."}), 404
+            return jsonify({"error": "La inversión no existe."}), 404
         conexion.commit()
     except Exception as error:
         conexion.rollback()
@@ -1261,7 +1260,7 @@ def eliminar_inversion(inversion_id):
         )
         fila = cursor.fetchone()
         if not fila:
-            return jsonify({"error": "La inversi├│n no existe."}), 404
+            return jsonify({"error": "La inversión no existe."}), 404
         conexion.commit()
     except Exception as error:
         conexion.rollback()
@@ -1283,11 +1282,11 @@ def crear_retiro_inversion():
     try:
         monto = float(datos.get("monto") or 0)
     except (TypeError, ValueError):
-        return jsonify({"error": "Ingresa un monto v├ílido."}), 400
+        return jsonify({"error": "Ingresa un monto válido."}), 400
     inversionista = (datos.get("inversionista") or "Inversionista").strip() or "Inversionista"
 
     if monto <= 0:
-        return jsonify({"error": "Ingresa un monto de retiro v├ílido."}), 400
+        return jsonify({"error": "Ingresa un monto de retiro válido."}), 400
 
     usuario_id = session.get("usuario_id")
     conexion = conectar()
@@ -1498,7 +1497,7 @@ def guardar_configuracion():
             "admin": float(datos["admin"]),
         }
     except (KeyError, TypeError, ValueError):
-        return jsonify({"error": "Ingresa los tres porcentajes v├ílidos."}), 400
+        return jsonify({"error": "Ingresa los tres porcentajes válidos."}), 400
 
     if any(valor < 0 or valor > 100 for valor in porcentajes.values()):
         return jsonify({"error": "Los porcentajes deben estar entre 0 y 100."}), 400
@@ -1596,7 +1595,7 @@ def cliente():
     if datos is None:
         datos = {
             "nombre": request.args.get("nombre", "Cliente nuevo"),
-            "telefono": request.args.get("telefono", "Sin tel├®fono"),
+            "telefono": request.args.get("telefono", "Sin teléfono"),
             "banco": request.args.get("banco", "Sin banco"),
             "direccion": "Pendiente de completar",
             "cuenta": "Pendiente de completar",

@@ -83,23 +83,9 @@
 
                             <div class="registro-campos">
                                 <div class="campo">
-                                    <label for="banco">Banco</label>
-                                    <select id="banco" name="banco" required>
-                                        <option value="">Selecciona</option>
-                                        <option value="BBVA">BBVA</option>
-                                        <option value="Banorte">Banorte</option>
-                                        <option value="Santander">Santander</option>
-                                        <option value="HSBC">HSBC</option>
-                                        <option value="Scotiabank">Scotiabank</option>
-                                        <option value="Citibanamex">Citibanamex</option>
-                                        <option value="Banco Azteca">Banco Azteca</option>
-                                        <option value="Otro">Otro</option>
-                                    </select>
-                                </div>
-                                <div class="campo">
-                                    <label for="cuenta">CLABE interbancaria</label>
-                                    <input type="text" id="cuenta" name="cuenta" maxlength="18" minlength="18" inputmode="numeric" autocomplete="off" placeholder="18 dígitos" required>
-                                    <small id="mensajeCuenta">Ingresa únicamente 18 números.</small>
+                                    <label for="cuenta">CLABE interbancaria o número de cuenta</label>
+                                    <input type="text" id="cuenta" name="cuenta" maxlength="20" minlength="10" inputmode="numeric" autocomplete="off" placeholder="18 dígitos de CLABE o 10 a 20 de cuenta" required>
+                                    <small id="mensajeCuenta">Ingresa 18 dígitos de CLABE o un número de cuenta de 10 a 20 dígitos.</small>
                                 </div>
                                 <div class="campo">
                                     <label for="ingresoMensual">Ingreso mensual</label>

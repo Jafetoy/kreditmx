@@ -64,9 +64,9 @@ class RegistrationFieldsTest(unittest.TestCase):
     def valid_payload():
         return {
             "token": "valid-token",
-            "nombre": "Mar├¡a L├│pez",
-            "nombres": "Mar├¡a",
-            "apellidos": "L├│pez",
+            "nombre": "María López",
+            "nombres": "María",
+            "apellidos": "López",
             "curp": "LOPM900101MDFPRR01",
             "fecha_nacimiento": "1990-01-01",
             "direccion": "Calle Uno 123",
@@ -163,6 +163,52 @@ class RegistrationFieldsTest(unittest.TestCase):
         self.assertTrue(response.get_json()["correo_enviado"])
         enviar.assert_called_once_with(42, 7, "APROBADO")
 
+    def test_registration_accepts_account_number_and_defaults_bank(self):
+        connection = RecordingConnection()
+        datos = self.valid_payload()
+        datos["banco"] = "Banorte"
+        datos["cuenta"] = "1234567890"
+
+        with patch.object(app_module, "conectar", return_value=connection):
+            response = self.client.post(
+                "/api/registro", data=datos, content_type="multipart/form-data"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        insert_call = next(
+            call for call in connection.cursor_instance.calls if "INSERT INTO clientes" in call[0]
+        )
+        self.assertEqual(insert_call[1][8], "No especificado")
+        self.assertEqual(insert_call[1][9], "1234567890")
+
+    def test_registration_accepts_twenty_digits_and_rejects_twenty_one(self):
+        for cuenta, esperado in (
+            ("12345678901234567890", 200),
+            ("123456789012345678901", 400),
+        ):
+            with self.subTest(cuenta=cuenta):
+                datos = self.valid_payload()
+                datos["cuenta"] = cuenta
+                with patch.object(
+                    app_module, "conectar", return_value=RecordingConnection()
+                ):
+                    respuesta = self.client.post(
+                        "/api/registro", data=datos, content_type="multipart/form-data"
+                    )
+                self.assertEqual(respuesta.status_code, esperado)
+
+    def test_registration_rejects_an_account_number_shorter_than_ten_digits(self):
+        datos = self.valid_payload()
+        datos["cuenta"] = "123456"
+
+        with patch.object(app_module, "conectar", return_value=RecordingConnection()):
+            response = self.client.post(
+                "/api/registro", data=datos, content_type="multipart/form-data"
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("10 y 20", response.get_json()["error"])
+
     def test_registration_persists_every_figma_field_and_document(self):
         connection = RecordingConnection()
 
@@ -189,7 +235,7 @@ class RegistrationFieldsTest(unittest.TestCase):
         ):
             self.assertIn(column, query)
         self.assertEqual(query.count("%s"), len(params))
-        self.assertEqual(params[2:6], ("Mar├¡a", "L├│pez", "LOPM900101MDFPRR01", "1990-01-01"))
+        self.assertEqual(params[2:6], ("María", "López", "LOPM900101MDFPRR01", "1990-01-01"))
         self.assertEqual(params[11], 18500.50)
         self.assertEqual(params[12], "Comerciante")
         self.assertIs(params[-1], True)

@@ -68,8 +68,8 @@ function validarPaso(numero) {
         return false;
     }
 
-    if (numero === 2 && cuenta.value.length !== 18) {
-        cuenta.setCustomValidity("La CLABE debe contener exactamente 18 dígitos.");
+    if (numero === 2 && (cuenta.value.length < 10 || cuenta.value.length > 20)) {
+        cuenta.setCustomValidity("La CLABE o el número de cuenta debe tener entre 10 y 20 dígitos.");
         cuenta.reportValidity();
         cuenta.setCustomValidity("");
         return false;
@@ -83,11 +83,11 @@ telefono.addEventListener("input", function () {
 });
 
 cuenta.addEventListener("input", function () {
-    this.value = this.value.replace(/\D/g, "").slice(0, 18);
-    const valida = this.value.length === 18;
+    this.value = this.value.replace(/\D/g, "").slice(0, 20);
+    const valida = this.value.length >= 10;
     mensajeCuenta.textContent = valida
-        ? "CLABE válida."
-        : "Ingresa únicamente 18 números.";
+        ? "CLABE o número de cuenta válido."
+        : "Ingresa 18 dígitos de CLABE o un número de cuenta de 10 a 20 dígitos.";
     mensajeCuenta.style.color = valida ? "#187448" : "";
 });
 
