@@ -22,9 +22,9 @@ S3. "Y si haz commit, push y deploy."
 
 ## Tasks
 
-T1 S1 inline — registro con un solo campo CLABE/cuenta y tests. Commit: pendiente.
-T2 S2 inline — esquema de recordatorios, cálculo de vencimiento, envío y tests. Commit: pendiente.
-T3 S3 inline — commit del trabajo previo de edición de cliente, push, merge a `main` y deploy. Commit: pendiente.
+T1 S1 inline — registro con un solo campo CLABE/cuenta y tests. Commit: `d78fc86`.
+T2 S2 inline — esquema de recordatorios, cálculo de vencimiento, envío y tests. Commit: `714df2a`.
+T3 S3 inline — edición de cliente (`b6f54d0`), push, merge a `main` (`c91d066`) y deploy (`5c894525`).
 
 ## Log
 
@@ -33,3 +33,9 @@ L1. "Al igual quiero que en el formulario de registro, solo pide clabe interbanc
 L2. El usuario eligió "Quitar Banco (Recommended)" para el campo bancario del registro. Los recordatorios quedan a criterio de la implementación.
 
 L3. Riesgo alto identificado: T2 crea una tabla nueva en la base de datos de producción; se aplica con `CREATE TABLE IF NOT EXISTS` y se verifica de forma independiente.
+
+L4. Verificación observada: `venv\Scripts\python.exe -m unittest discover -s tests -v` → 45 pruebas OK; `node --test tests/*.cjs` → 11 pruebas OK. El verificador independiente encontró dos bloqueadores: un `banco` enviado a mano se seguía guardando y `MAX(numero_pago)+1` saltaba cuotas impagas fuera de orden. Ambos se corrigieron y el recheck los marcó RESOLVED. `gentle-ai review assess` dio `medium/under_budget` en las tres unidades, sin revisión nativa obligatoria.
+
+L5. Migración aplicada en producción con `railway run`: `recordatorios_pago` existe con 5 columnas y 0 filas. El código confirma cada marca antes de pasar al siguiente préstamo, para no repetir correos si falla una operación posterior.
+
+L6. Entrega: `origin/figma-visual-redesign` y `origin/main` en `c91d066`. Deploy de Railway `5c894525-aac7-42a9-9064-f29938c70658` con estado SUCCESS. `https://www.kreditmx.com/registro` responde 200, contiene «CLABE interbancaria o número de cuenta», no contiene `name="banco"` y el campo acepta `maxlength="20"`. La raíz responde 200 y los logs de gunicorn no muestran errores.
