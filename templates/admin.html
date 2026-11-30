@@ -1552,6 +1552,31 @@
             </div>
 
             <div class="campo-cliente">
+                <label for="nombresCliente">Nombres</label>
+                <input type="text" id="nombresCliente" autocomplete="given-name">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="apellidosCliente">Apellidos</label>
+                <input type="text" id="apellidosCliente" autocomplete="family-name">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="curpCliente">CURP</label>
+                <input type="text" id="curpCliente" maxlength="18" autocomplete="off" placeholder="18 caracteres">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="fechaNacimientoCliente">Fecha de nacimiento</label>
+                <input type="date" id="fechaNacimientoCliente">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="direccionCliente">Dirección</label>
+                <input type="text" id="direccionCliente" autocomplete="street-address">
+            </div>
+
+            <div class="campo-cliente">
                 <label for="telefonoCliente">Teléfono</label>
                 <input type="tel" id="telefonoCliente" required>
             </div>
@@ -1562,8 +1587,23 @@
             </div>
 
             <div class="campo-cliente">
+                <label for="ocupacionCliente">Ocupación</label>
+                <input type="text" id="ocupacionCliente">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="ingresoMensualCliente">Ingreso mensual</label>
+                <input type="number" id="ingresoMensualCliente" step="0.01" min="0" inputmode="decimal" placeholder="0.00">
+            </div>
+
+            <div class="campo-cliente">
                 <label for="bancoCliente">Banco</label>
                 <input type="text" id="bancoCliente" required>
+            </div>
+
+            <div class="campo-cliente">
+                <label for="cuentaCliente">Número de cuenta (CLABE)</label>
+                <input type="text" id="cuentaCliente" maxlength="18" minlength="18" inputmode="numeric" autocomplete="off" placeholder="18 dígitos" required>
             </div>
 
             <div class="acciones-cliente">

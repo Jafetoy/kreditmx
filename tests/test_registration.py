@@ -64,9 +64,9 @@ class RegistrationFieldsTest(unittest.TestCase):
     def valid_payload():
         return {
             "token": "valid-token",
-            "nombre": "María López",
-            "nombres": "María",
-            "apellidos": "López",
+            "nombre": "Mar├¡a L├│pez",
+            "nombres": "Mar├¡a",
+            "apellidos": "L├│pez",
             "curp": "LOPM900101MDFPRR01",
             "fecha_nacimiento": "1990-01-01",
             "direccion": "Calle Uno 123",
@@ -81,6 +81,87 @@ class RegistrationFieldsTest(unittest.TestCase):
             "foto_reverso": (io.BytesIO(b"back"), "back.png", "image/png"),
             "comprobante_domicilio": (io.BytesIO(b"proof"), "proof.pdf", "application/pdf"),
         }
+
+    def test_admin_can_update_client_account_number(self):
+        connection = RecordingConnection()
+        with self.client.session_transaction() as session:
+            session["usuario_id"] = 7
+        with patch.object(app_module, "conectar", return_value=connection):
+            response = self.client.put(
+                "/api/clientes/42",
+                json={"cuenta": "987654321012345678"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        query, params = connection.cursor_instance.calls[-1]
+        self.assertIn("cuenta = %s", query)
+        self.assertEqual(params, ["987654321012345678", 42, 7])
+        self.assertTrue(connection.committed)
+
+    def test_admin_can_update_every_text_field(self):
+        connection = RecordingConnection()
+        with self.client.session_transaction() as session:
+            session["usuario_id"] = 7
+        payload = {
+            "nombre": "María López",
+            "nombres": "María",
+            "apellidos": "López",
+            "curp": "LOPM900101MDFPRR01",
+            "fecha_nacimiento": "1990-01-01",
+            "direccion": "Calle Uno 123",
+            "telefono": "5512345678",
+            "banco": "BBVA",
+            "cuenta": "123456789012345678",
+            "correo": "maria@example.com",
+            "ingreso_mensual": "18500.50",
+            "ocupacion": "Comerciante",
+        }
+
+        with patch.object(app_module, "conectar", return_value=connection):
+            response = self.client.put("/api/clientes/42", json=payload)
+
+        self.assertEqual(response.status_code, 200)
+        query, params = connection.cursor_instance.calls[-1]
+        columnas = [
+            parte.split(" = ")[0]
+            for parte in query.replace("UPDATE clientes SET ", "").split(" WHERE ")[0].split(", ")
+        ]
+        esperado = dict(payload)
+        esperado["ingreso_mensual"] = 18500.5
+        self.assertEqual(dict(zip(columnas, params[:-2])), esperado)
+        self.assertEqual(params[-2:], [42, 7])
+        self.assertTrue(connection.committed)
+
+    def test_admin_update_rejects_invalid_monthly_income(self):
+        connection = RecordingConnection()
+        with self.client.session_transaction() as session:
+            session["usuario_id"] = 7
+
+        with patch.object(app_module, "conectar", return_value=connection):
+            response = self.client.put(
+                "/api/clientes/42", json={"ingreso_mensual": "no-numero"}
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("ingreso", response.get_json()["error"])
+        self.assertEqual(connection.cursor_instance.calls, [])
+
+    def test_admin_update_still_notifies_on_state_change(self):
+        connection = RecordingConnection()
+        with self.client.session_transaction() as session:
+            session["usuario_id"] = 7
+
+        with (
+            patch.object(app_module, "conectar", return_value=connection),
+            patch.object(
+                app_module, "enviar_correo_estado", return_value=(True, "ok")
+            ) as enviar,
+        ):
+            response = self.client.put("/api/clientes/42", json={"estado": "APROBADO"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["correo_enviado"])
+        enviar.assert_called_once_with(42, 7, "APROBADO")
 
     def test_registration_persists_every_figma_field_and_document(self):
         connection = RecordingConnection()
@@ -108,7 +189,7 @@ class RegistrationFieldsTest(unittest.TestCase):
         ):
             self.assertIn(column, query)
         self.assertEqual(query.count("%s"), len(params))
-        self.assertEqual(params[2:6], ("María", "López", "LOPM900101MDFPRR01", "1990-01-01"))
+        self.assertEqual(params[2:6], ("Mar├¡a", "L├│pez", "LOPM900101MDFPRR01", "1990-01-01"))
         self.assertEqual(params[11], 18500.50)
         self.assertEqual(params[12], "Comerciante")
         self.assertIs(params[-1], True)

@@ -644,6 +644,8 @@ function renderizarClientesRegistrados(clientes) {
 const buscador =
     document.getElementById("buscar");
 
+let clientesDisponibles = [];
+
 async function cargarDatosMariaDB() {
 
     try {
@@ -660,6 +662,7 @@ async function cargarDatosMariaDB() {
         const resumen = await resumenRespuesta.json();
         const prestamos = await prestamosRespuesta.json();
         const clientes = await clientesRespuesta.json();
+        clientesDisponibles = clientes;
 
         document.getElementById("totalRegistrosCount").textContent = resumen.total_clientes;
         document.getElementById("pendientesCount").textContent = resumen.pendientes;
@@ -1063,15 +1066,37 @@ function limpiarFormularioCliente() {
 function editarCliente(boton) {
 
     const fila = boton.closest("tr");
+    const id = fila.dataset.id || fila.cells[0].textContent.trim().replace("#", "");
+    const cliente = clientesDisponibles.find(
+        (registro) => String(registro.id) === String(id)
+    ) || {};
 
-    document.getElementById("clienteId").value = fila.dataset.id || fila.cells[0].textContent.trim().replace("#", "");
-    document.getElementById("nombreCliente").value = fila.cells[1].textContent.trim();
-    document.getElementById("telefonoCliente").value = fila.cells[2].textContent.trim();
-    document.getElementById("bancoCliente").value = fila.cells[3].textContent.trim();
-    const campoCorreo = document.getElementById("correoCliente");
-    if (campoCorreo) {
-        campoCorreo.value = fila.dataset.correo || "";
-    }
+    const valor = (clave, respaldo = "") => {
+        const encontrado = cliente[clave];
+        return encontrado === null || encontrado === undefined
+            ? respaldo
+            : String(encontrado);
+    };
+    const asignar = (campoId, contenido) => {
+        const campo = document.getElementById(campoId);
+        if (campo) {
+            campo.value = contenido;
+        }
+    };
+
+    document.getElementById("clienteId").value = id;
+    asignar("nombreCliente", valor("nombre", fila.cells[1].textContent.trim()));
+    asignar("nombresCliente", valor("nombres"));
+    asignar("apellidosCliente", valor("apellidos"));
+    asignar("curpCliente", valor("curp"));
+    asignar("fechaNacimientoCliente", valor("fecha_nacimiento"));
+    asignar("direccionCliente", valor("direccion"));
+    asignar("telefonoCliente", valor("telefono", fila.cells[2].textContent.trim()));
+    asignar("correoCliente", valor("correo", fila.dataset.correo || ""));
+    asignar("bancoCliente", valor("banco", fila.cells[3].textContent.trim()));
+    asignar("cuentaCliente", valor("cuenta", fila.dataset.cuenta || ""));
+    asignar("ingresoMensualCliente", valor("ingreso_mensual"));
+    asignar("ocupacionCliente", valor("ocupacion"));
 
     mostrarModulo("clientes");
     document.getElementById("nombreCliente").focus();
@@ -1126,11 +1151,26 @@ if (formularioCliente) {
         evento.preventDefault();
 
         const id = document.getElementById("clienteId").value;
-        const nombre = document.getElementById("nombreCliente").value.trim();
-        const telefono = document.getElementById("telefonoCliente").value.trim();
-        const banco = document.getElementById("bancoCliente").value.trim();
-        const campoCorreo = document.getElementById("correoCliente");
-        const correo = campoCorreo ? campoCorreo.value.trim() : "";
+        const camposTexto = {
+            nombre: "nombreCliente",
+            nombres: "nombresCliente",
+            apellidos: "apellidosCliente",
+            curp: "curpCliente",
+            fecha_nacimiento: "fechaNacimientoCliente",
+            direccion: "direccionCliente",
+            telefono: "telefonoCliente",
+            correo: "correoCliente",
+            banco: "bancoCliente",
+            cuenta: "cuentaCliente",
+            ocupacion: "ocupacionCliente",
+        };
+        const cuerpo = {};
+        for (const [clave, campoId] of Object.entries(camposTexto)) {
+            const campo = document.getElementById(campoId);
+            cuerpo[clave] = campo ? campo.value.trim() : "";
+        }
+        const campoIngreso = document.getElementById("ingresoMensualCliente");
+        cuerpo.ingreso_mensual = campoIngreso ? campoIngreso.value.trim() : "";
 
         if (!id) {
             alert("Selecciona un cliente de la tabla para modificarlo.");
@@ -1141,7 +1181,7 @@ if (formularioCliente) {
             const respuesta = await fetch(`/api/clientes/${id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ nombre, telefono, banco, correo }),
+                body: JSON.stringify(cuerpo),
             });
             const resultado = await respuesta.json();
 
@@ -3671,7 +3711,7 @@ function renderizarClientes(clientes, clientesConPrestamo = new Set()) {
             : `<button type="button" class="btn-tabla btn-eliminar" onclick="eliminarCliente(this)">Eliminar</button>`;
 
         return `
-            <tr data-id="${cliente.id}" data-correo="${cliente.correo || ""}">
+            <tr data-id="${cliente.id}" data-correo="${cliente.correo || ""}" data-cuenta="${cliente.cuenta || ""}">
                 <td data-label="ID">#${String(cliente.id).padStart(3, "0")}</td>
                 <td data-label="Cliente">${cliente.nombre}</td>
                 <td data-label="Teléfono">${cliente.telefono}</td>
