@@ -114,6 +114,18 @@ CREATE TABLE IF NOT EXISTS pagos (
 CREATE INDEX IF NOT EXISTS idx_pagos_fecha ON pagos (fecha_pago);
 
 -- ------------------------------------------------------------
+-- RECORDATORIOS DE PAGO (un aviso por pago y fecha)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recordatorios_pago (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    prestamo_id BIGINT NOT NULL REFERENCES prestamos (id) ON DELETE CASCADE,
+    numero_pago INTEGER NOT NULL,
+    fecha_recordatorio DATE NOT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (prestamo_id, numero_pago, fecha_recordatorio)
+);
+
+-- ------------------------------------------------------------
 -- INVERSIONES (fondo de inversión)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS inversiones (

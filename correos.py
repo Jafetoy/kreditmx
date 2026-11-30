@@ -170,6 +170,94 @@ def cuerpo_html(nombre, estado, logo_base64=None):
 """
 
 
+def cuerpo_recordatorio_html(nombre, fecha_pago, monto, logo_base64=None):
+    origen_logo = (
+        f"data:image/png;base64,{logo_base64}" if logo_base64 else None
+    )
+    etiqueta_logo = (
+        f'<img src="{origen_logo}" alt="Kreditmx" width="170" style="display:block; margin:0 auto 6px;">'
+        if origen_logo
+        else '<span style="color:#ffffff; font-size:26px; font-weight:bold; letter-spacing:1px;">Kreditmx</span>'
+    )
+
+    return f"""
+<!DOCTYPE html>
+<html lang="es">
+<body style="margin:0; padding:0; background:#f1f5f9; font-family:Arial, Helvetica, sans-serif;">
+    <div style="max-width:520px; margin:24px auto; background:#ffffff; border-radius:12px; overflow:hidden; border:1px solid #e2e8f0;">
+        <div style="background:#102a43; padding:24px; text-align:center;">
+            {etiqueta_logo}
+            <span style="color:#9fb3c8; font-size:12px;">Préstamos y solución financiera</span>
+        </div>
+        <div style="padding:28px;">
+            <h2 style="margin:0 0 6px; color:#102a43;">Hola, {nombre}</h2>
+            <p style="margin:0 0 18px; color:#627d98; font-size:14px;">
+                Tu fecha de pago se acerca. Hazlo a tiempo para mantener tu crédito al corriente.
+            </p>
+            <div style="background:#fff7ed; border-radius:8px; padding:18px; text-align:center;">
+                <span style="color:#9a3412; font-weight:bold; font-size:16px;">
+                    Vence el {fecha_pago} · {monto}
+                </span>
+            </div>
+            <p style="margin:18px 0 0; color:#334e68; font-size:14px; line-height:1.6;">
+                Si ya realizaste el pago, ignora este aviso. Evita retrasos y cargos adicionales.
+            </p>
+        </div>
+        <div style="background:#f0f4f8; padding:14px; text-align:center;">
+            <span style="color:#829ab1; font-size:12px;">
+                Este correo fue enviado automáticamente por Kreditmx. No respondas a este mensaje.
+            </span>
+        </div>
+    </div>
+</body>
+</html>
+"""
+
+
+def enviar_recordatorio_pago(cliente_id, usuario_id, fecha_pago, monto):
+    """Envía el aviso de pago próximo. Devuelve (enviado, detalle)."""
+    if not correo_configurado():
+        return False, "Correo no configurado (define RESEND_API_KEY o SMTP_USUARIO/SMTP_CLAVE)."
+
+    cliente = obtener_correo_cliente(cliente_id, usuario_id)
+    if not cliente:
+        return False, "Cliente no encontrado."
+    nombre, correo = cliente
+    if not correo:
+        return False, "El cliente no tiene correo registrado."
+
+    texto_fecha = (
+        fecha_pago.strftime("%d/%m/%Y")
+        if hasattr(fecha_pago, "strftime")
+        else str(fecha_pago)
+    )
+    texto_monto = f"${monto:,.2f}"
+    mensaje = (
+        f"Tu próximo pago vence el <b>{texto_fecha}</b> por <b>{texto_monto}</b>. "
+        "Realízalo a tiempo para evitar retrasos y cargos adicionales."
+    )
+    datos = {"asunto": "Se acerca tu fecha de pago", "mensaje": mensaje}
+
+    logo = cargar_logo()
+    logo_base64 = base64.b64encode(logo).decode("ascii") if logo else None
+    html = cuerpo_recordatorio_html(nombre, texto_fecha, texto_monto, logo_base64)
+
+    detalle = ""
+    if RESEND_API_KEY:
+        enviado, detalle = enviar_por_resend(nombre, correo, datos, html, logo)
+        if enviado:
+            return True, detalle
+
+    if SMTP_USUARIO and SMTP_CLAVE:
+        try:
+            enviar_por_smtp(nombre, correo, datos, html)
+            return True, f"Correo enviado a {correo} (SMTP)"
+        except Exception as error:
+            return False, f"No se pudo enviar el correo: {error}"
+
+    return False, detalle
+
+
 def enviar_por_resend(nombre, correo, datos_estado, html, logo):
     """Envío vía API HTTPS de Resend (funciona aunque la red bloquee
     los puertos SMTP). Devuelve (enviado, detalle)."""

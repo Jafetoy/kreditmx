@@ -1,15 +1,16 @@
+import calendar
 import os
 import secrets
 import threading
 import uuid
-from datetime import date
+from datetime import date, timedelta
 import math
 from flask import Flask, jsonify, render_template, redirect, request, send_from_directory, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 from database import conectar, inicializar_base
-from correos import enviar_correo_estado
+from correos import enviar_correo_estado, enviar_recordatorio_pago
 from psycopg2 import Binary
 
 app = Flask(__name__)
@@ -479,6 +480,125 @@ def _notificar_registro(cliente_id, propietario_id):
             print(f"[Kreditmx] No se pudo notificar el registro: {detalle}")
     except Exception as error:
         print(f"[Kreditmx] No se pudo notificar el registro: {error}")
+
+
+def sumar_meses(fecha, meses):
+    """Suma meses manteniendo el día válido del mes destino."""
+    indice = fecha.month - 1 + meses
+    anio = fecha.year + indice // 12
+    mes = indice % 12 + 1
+    dia = min(fecha.day, calendar.monthrange(anio, mes)[1])
+    return date(anio, mes, dia)
+
+
+def fecha_proximo_pago(fecha_inicio, periodicidad, numero_pago):
+    inicio = (
+        fecha_inicio
+        if isinstance(fecha_inicio, date)
+        else date.fromisoformat(str(fecha_inicio)[:10])
+    )
+    if str(periodicidad).lower() == "quincenal":
+        return inicio + timedelta(days=15 * numero_pago)
+    return sumar_meses(inicio, numero_pago)
+
+
+def enviar_recordatorios_pagos(hoy=None):
+    """Avisa por correo cuando falta poco para un pago aún no registrado."""
+    hoy = hoy or date.today()
+    enviados = 0
+    conexion = conectar()
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "SELECT pr.id, pr.numero_pagos, pr.fecha_inicio, pr.periodicidad, "
+            "pr.total, pr.creado_por, cl.id, cl.correo "
+            "FROM prestamos pr JOIN clientes cl ON cl.id = pr.cliente_id "
+            "WHERE pr.estado = 'ACTIVO'"
+        )
+        prestamos = cursor.fetchall()
+
+        for (
+            prestamo_id, numero_pagos, fecha_inicio, periodicidad,
+            total, propietario_id, cliente_id, correo,
+        ) in prestamos:
+            if not correo or not numero_pagos:
+                continue
+
+            cursor.execute(
+                "SELECT numero_pago FROM pagos WHERE prestamo_id = %s",
+                (prestamo_id,),
+            )
+            registrados = {int(fila[0]) for fila in cursor.fetchall()}
+            numero_pago = next(
+                (
+                    numero
+                    for numero in range(1, int(numero_pagos) + 1)
+                    if numero not in registrados
+                ),
+                None,
+            )
+            if numero_pago is None:
+                continue
+
+            vencimiento = fecha_proximo_pago(fecha_inicio, periodicidad, numero_pago)
+            dias = (vencimiento - hoy).days
+            if dias < 0 or dias > 3:
+                continue
+
+            cursor.execute(
+                "INSERT INTO recordatorios_pago "
+                "(prestamo_id, numero_pago, fecha_recordatorio) "
+                "VALUES (%s, %s, %s) "
+                "ON CONFLICT (prestamo_id, numero_pago, fecha_recordatorio) "
+                "DO NOTHING RETURNING id",
+                (prestamo_id, numero_pago, vencimiento),
+            )
+            if not cursor.fetchone():
+                continue
+
+            monto = round(float(total) / int(numero_pagos), 2)
+            enviado, detalle = enviar_recordatorio_pago(
+                cliente_id, propietario_id, vencimiento, monto
+            )
+            if enviado:
+                enviados += 1
+            else:
+                print(f"[Kreditmx] Recordatorio no enviado: {detalle}")
+                cursor.execute(
+                    "DELETE FROM recordatorios_pago "
+                    "WHERE prestamo_id = %s AND numero_pago = %s "
+                    "AND fecha_recordatorio = %s",
+                    (prestamo_id, numero_pago, vencimiento),
+                )
+
+            # Each marker is durable before the next loan is processed, so a
+            # later database error cannot force an already-sent email to repeat.
+            conexion.commit()
+    except Exception as error:
+        conexion.rollback()
+        print(f"[Kreditmx] No se pudieron enviar recordatorios: {error}")
+    finally:
+        conexion.close()
+
+    return enviados
+
+
+_recordatorios_iniciados = False
+
+
+@app.before_request
+def iniciar_recordatorios():
+    global _recordatorios_iniciados
+    if app.config.get("TESTING") or _recordatorios_iniciados:
+        return
+    _recordatorios_iniciados = True
+    threading.Thread(target=_ciclo_recordatorios, daemon=True).start()
+
+
+def _ciclo_recordatorios():
+    while True:
+        enviar_recordatorios_pagos()
+        threading.Event().wait(3600)
 
 
 @app.get("/api/admin/resumen")
