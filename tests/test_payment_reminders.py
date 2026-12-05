@@ -20,7 +20,7 @@ class ReminderCursor:
         self.calls.append((self._ultima, params))
 
     def fetchall(self):
-        if "SELECT numero_pago FROM pagos" in self._ultima:
+        if "FROM pagos WHERE prestamo_id" in self._ultima:
             return self.pagos_registrados
         return self.prestamos
 
@@ -116,6 +116,28 @@ class PaymentRemindersTest(unittest.TestCase):
         self.assertEqual(enviados, 1)
         enviar.assert_called_once_with(42, 7, date(2027, 1, 1), 300.0)
 
+    def test_next_reminder_uses_the_registered_first_payment_as_schedule_anchor(self):
+        prestamo_quincenal = (
+            1, 3, date(2026, 11, 30), "quincenal", 900, 7, 42,
+            "cliente@example.com",
+        )
+        cursor = ReminderCursor(
+            [prestamo_quincenal],
+            pagos_registrados=[(1, date(2026, 11, 30))],
+        )
+        enviar = Mock(return_value=(True, "enviado"))
+
+        with (
+            patch.object(app_module, "conectar", return_value=ReminderConnection(cursor)),
+            patch.object(app_module, "enviar_recordatorio_pago", enviar),
+        ):
+            enviados = app_module.enviar_recordatorios_pagos(
+                hoy=date(2026, 12, 12)
+            )
+
+        self.assertEqual(enviados, 1)
+        enviar.assert_called_once_with(42, 7, date(2026, 12, 15), 300.0)
+
     def test_existing_marker_prevents_a_duplicate_email(self):
         cursor = ReminderCursor([PRESTAMO], conflicto=True)
         enviar = Mock(return_value=(True, "enviado"))
@@ -148,10 +170,62 @@ class PaymentRemindersTest(unittest.TestCase):
             any("DELETE FROM recordatorios_pago" in consulta for consulta, _ in cursor.calls)
         )
 
-    def test_quincenal_due_date_uses_fifteen_day_periods(self):
+    def test_quincenal_due_dates_land_on_the_fifteenth_and_thirtieth(self):
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 1), "quincenal", 1),
+            date(2026, 12, 15),
+        )
         self.assertEqual(
             app_module.fecha_proximo_pago(date(2026, 12, 1), "quincenal", 2),
-            date(2026, 12, 31),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 1), "quincenal", 3),
+            date(2027, 1, 15),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 1), "quincenal", 4),
+            date(2027, 1, 30),
+        )
+
+    def test_quincenal_due_dates_skip_dates_on_or_before_the_start(self):
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 15), "quincenal", 1),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 31), "quincenal", 1),
+            date(2027, 1, 15),
+        )
+
+    def test_registered_first_payment_anchors_remaining_quincenal_due_dates(self):
+        self.assertEqual(
+            app_module.fecha_proximo_pago(
+                date(2026, 11, 30), "quincenal", 1, date(2026, 11, 30)
+            ),
+            date(2026, 11, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(
+                date(2026, 11, 30), "quincenal", 2, date(2026, 11, 30)
+            ),
+            date(2026, 12, 15),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(
+                date(2026, 11, 30), "quincenal", 3, date(2026, 11, 30)
+            ),
+            date(2026, 12, 30),
+        )
+
+    def test_quincenal_due_dates_clamp_short_months_to_their_last_day(self):
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2027, 1, 1), "quincenal", 4),
+            date(2027, 2, 28),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2028, 1, 1), "quincenal", 4),
+            date(2028, 2, 29),
         )
 
     def test_monthly_due_date_clamps_short_months(self):

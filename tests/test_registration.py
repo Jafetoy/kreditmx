@@ -293,6 +293,27 @@ class RegistrationFieldsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("documentos requeridos", response.get_json()["error"])
 
+    def test_registration_returns_json_when_request_exceeds_upload_limit(self):
+        limite_anterior = app_module.app.config["MAX_CONTENT_LENGTH"]
+        app_module.app.config["MAX_CONTENT_LENGTH"] = 128
+        try:
+            response = self.client.post(
+                "/api/registro",
+                data={
+                    "foto_frente": (
+                        io.BytesIO(b"x" * 256),
+                        "front.jpg",
+                        "image/jpeg",
+                    ),
+                },
+                content_type="multipart/form-data",
+            )
+        finally:
+            app_module.app.config["MAX_CONTENT_LENGTH"] = limite_anterior
+
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("límite de carga", response.get_json()["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

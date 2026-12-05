@@ -1,5 +1,6 @@
 import importlib
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 import database
@@ -9,21 +10,28 @@ class LiquidationCursor:
     def __init__(self):
         self.calls = []
         self.query = ""
+        self.payment = None
 
     def execute(self, query, params=None):
         self.query = str(query)
         self.calls.append((self.query, params))
+        if "INSERT INTO pagos" in self.query:
+            self.payment = (88, params[1], date.fromisoformat(params[2]), params[3])
 
     def fetchone(self):
         if "SELECT total FROM prestamos" in self.query:
             return (15000.00,)
+        if "SELECT monto, total FROM prestamos" in self.query:
+            return (10000.00, 15000.00)
         if "SELECT COALESCE(SUM(monto), 0) FROM pagos" in self.query:
-            return (5000.00,)
+            return (0.00,)
         if "RETURNING id" in self.query:
             return (88,)
         return None
 
     def fetchall(self):
+        if "SELECT id, numero_pago, fecha_pago, monto FROM pagos" in self.query:
+            return [self.payment]
         return []
 
 
@@ -71,7 +79,7 @@ class PaymentLiquidationTest(unittest.TestCase):
                     "prestamo_id": 42,
                     "numero_pago": 3,
                     "fecha_pago": "2026-11-21",
-                    "monto": 10000.00,
+                    "monto": 15000.00,
                 },
             )
 
@@ -79,13 +87,13 @@ class PaymentLiquidationTest(unittest.TestCase):
         self.assertEqual(response.get_json()["saldo"], 0)
         self.assertEqual(
             response.get_json()["reparto"],
-            {"inversionista": 6000.0, "fondo": 2000.0, "admin": 2000.0},
+            {"inversionista": 2500.0, "fondo": 10000.0, "admin": 2500.0},
         )
         queries = [query for query, _ in self.connection.cursor_instance.calls]
         self.assertTrue(any("UPDATE prestamos SET estado = 'LIQUIDADO'" in query for query in queries))
         self.assertTrue(any("INSERT INTO pagos" in query for query in queries))
         self.assertTrue(any("INSERT INTO distribucion_pagos" in query for query in queries))
-        self.assertEqual(self.connection.commits, 2)
+        self.assertEqual(self.connection.commits, 1)
 
 
 if __name__ == "__main__":

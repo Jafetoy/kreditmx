@@ -104,18 +104,30 @@
 
                             <div class="documentos">
                                 <div class="documento">
-                                    <label for="fotoFrente"><b>01</b><span><strong>Identificación / frente</strong><small>JPG, PNG o WEBP</small></span><em>Subir</em></label>
+                                    <div class="documento-encabezado"><b>01</b><span><strong>Identificación / frente</strong><small>JPG, PNG o WEBP</small></span></div>
                                     <input type="file" id="fotoFrente" name="foto_frente" accept="image/jpeg,image/png,image/webp" required>
+                                    <div class="documento-acciones">
+                                        <button type="button" data-file-input="fotoFrente" data-capture="environment" aria-label="Tomar foto del frente de la identificación">Tomar foto</button>
+                                        <button type="button" data-file-input="fotoFrente" aria-label="Elegir foto del frente de la identificación de galería">Elegir de galería</button>
+                                    </div>
                                     <div id="previewFrente" class="preview"></div>
                                 </div>
                                 <div class="documento">
-                                    <label for="fotoReverso"><b>02</b><span><strong>Identificación / reverso</strong><small>JPG, PNG o WEBP</small></span><em>Subir</em></label>
+                                    <div class="documento-encabezado"><b>02</b><span><strong>Identificación / reverso</strong><small>JPG, PNG o WEBP</small></span></div>
                                     <input type="file" id="fotoReverso" name="foto_reverso" accept="image/jpeg,image/png,image/webp" required>
+                                    <div class="documento-acciones">
+                                        <button type="button" data-file-input="fotoReverso" data-capture="environment" aria-label="Tomar foto del reverso de la identificación">Tomar foto</button>
+                                        <button type="button" data-file-input="fotoReverso" aria-label="Elegir foto del reverso de la identificación de galería">Elegir de galería</button>
+                                    </div>
                                     <div id="previewReverso" class="preview"></div>
                                 </div>
                                 <div class="documento">
-                                    <label for="comprobanteDomicilio"><b>03</b><span><strong>Selfie</strong><small>Toma la foto con tu cámara</small></span><em>Tomar foto</em></label>
-                                    <input type="file" id="comprobanteDomicilio" name="comprobante_domicilio" accept="image/jpeg,image/png,image/webp" capture="user" required>
+                                    <div class="documento-encabezado"><b>03</b><span><strong>Selfie</strong><small>Elige una opción para compartir tu foto</small></span></div>
+                                    <input type="file" id="comprobanteDomicilio" name="comprobante_domicilio" accept="image/jpeg,image/png,image/webp" required>
+                                    <div class="documento-acciones">
+                                        <button type="button" data-file-input="comprobanteDomicilio" data-capture="user" aria-label="Tomar selfie con la cámara frontal">Tomar selfie</button>
+                                        <button type="button" data-file-input="comprobanteDomicilio" aria-label="Elegir selfie de galería">Elegir de galería</button>
+                                    </div>
                                     <div id="previewComprobante" class="preview"></div>
                                 </div>
                             </div>
@@ -147,6 +159,6 @@
     </main>
 
     <script src="/js/ui-notifications.js?v=202611211136"></script>
-    <script src="/js/registro.js?v=202611211136"></script>
+    <script src="/js/registro.js?v=202612042135"></script>
 </body>
 </html>
