@@ -336,16 +336,123 @@ function renderizarHistorialPagosDB() {
         return;
     }
 
+    if (historial.dataset.edicionFechaPagoBound !== "true") {
+        historial.addEventListener("click", function (evento) {
+            const boton = evento.target.closest("button[data-action]");
+            if (!boton) return;
+
+            const numero = Number(boton.dataset.numeroPago);
+            if (boton.dataset.action === "edit-payment-date") {
+                iniciarEdicionFechaPagoDB(numero);
+            } else if (boton.dataset.action === "save-payment-date") {
+                guardarFechaPagoDB(numero);
+            } else if (boton.dataset.action === "cancel-payment-date") {
+                cancelarEdicionFechaPagoDB(numero);
+            }
+        });
+        historial.dataset.edicionFechaPagoBound = "true";
+    }
+
     historial.innerHTML = pagosExistentes.map((pago) => `
         <tr>
             <td data-label="Pago">${pago.numero_pago}</td>
-            <td data-label="Fecha">${new Date(pago.fecha_pago).toLocaleDateString("es-MX")}</td>
+            <td data-label="Fecha">
+                <span data-payment-date-display="${pago.numero_pago}">${formatoFecha(aFechaLocal(pago.fecha_pago))}</span>
+                <input type="date" data-payment-date-input="${pago.numero_pago}" value="${aISOlocal(pago.fecha_pago)}" aria-label="Nueva fecha del pago ${pago.numero_pago}" hidden>
+                <button type="button" class="btn-tabla btn-editar" data-action="edit-payment-date" data-numero-pago="${pago.numero_pago}" aria-label="Editar fecha del pago ${pago.numero_pago}">Editar fecha</button>
+                <span data-payment-date-controls="${pago.numero_pago}" hidden>
+                    <button type="button" class="btn-tabla" data-action="save-payment-date" data-numero-pago="${pago.numero_pago}">Guardar</button>
+                    <button type="button" class="btn-tabla" data-action="cancel-payment-date" data-numero-pago="${pago.numero_pago}">Cancelar</button>
+                </span>
+            </td>
             <td data-label="Monto">${formatoDinero(pago.monto)}</td>
             <td data-label="Saldo anterior">${formatoDinero(pago.saldo_anterior)}</td>
             <td data-label="Nuevo saldo">${formatoDinero(pago.nuevo_saldo)}</td>
             <td data-label="Estado"><span class="estado-pagado">✓ Pagado</span></td>
         </tr>
     `).join("");
+}
+
+function iniciarEdicionFechaPagoDB(numero) {
+    const pago = pagosExistentes.find(
+        (elemento) => Number(elemento.numero_pago) === numero
+    );
+    const fecha = document.querySelector(`[data-payment-date-input="${numero}"]`);
+    const texto = document.querySelector(`[data-payment-date-display="${numero}"]`);
+    const controles = document.querySelector(`[data-payment-date-controls="${numero}"]`);
+    const botonEditar = document.querySelector(
+        `button[data-action="edit-payment-date"][data-numero-pago="${numero}"]`
+    );
+
+    if (!pago || !fecha || !texto || !controles || !botonEditar) return;
+
+    fecha.value = aISOlocal(pago.fecha_pago);
+    fecha.hidden = false;
+    texto.hidden = true;
+    controles.hidden = false;
+    botonEditar.hidden = true;
+    fecha.focus();
+}
+
+function cancelarEdicionFechaPagoDB(numero) {
+    const fecha = document.querySelector(`[data-payment-date-input="${numero}"]`);
+    const texto = document.querySelector(`[data-payment-date-display="${numero}"]`);
+    const controles = document.querySelector(`[data-payment-date-controls="${numero}"]`);
+    const botonEditar = document.querySelector(
+        `button[data-action="edit-payment-date"][data-numero-pago="${numero}"]`
+    );
+
+    if (fecha) fecha.hidden = true;
+    if (texto) texto.hidden = false;
+    if (controles) controles.hidden = true;
+    if (botonEditar) botonEditar.hidden = false;
+}
+
+async function guardarFechaPagoDB(numero) {
+    const fecha = document.querySelector(`[data-payment-date-input="${numero}"]`);
+    const prestamoId = document.getElementById("pagoPrestamo").value;
+    const mensaje = document.getElementById("mensajePagoDB");
+
+    if (!prestamoId || !fecha || !fecha.value) {
+        mensaje.textContent = "Selecciona una fecha válida para el pago.";
+        return;
+    }
+
+    const boton = document.querySelector(
+        `button[data-action="save-payment-date"][data-numero-pago="${numero}"]`
+    );
+    if (boton) {
+        boton.disabled = true;
+        boton.textContent = "Guardando...";
+    }
+
+    try {
+        const respuesta = await fetch(
+            `/api/prestamos/${prestamoId}/pagos/${numero}`,
+            {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fecha_pago: fecha.value }),
+            }
+        );
+        const resultado = await respuesta.json();
+
+        if (!respuesta.ok) {
+            throw new Error(resultado.error || "No se pudo actualizar la fecha del pago.");
+        }
+
+        await seleccionarPrestamoPago();
+        if (!prestamoPagoSeleccionado) {
+            throw new Error("La fecha se guardó, pero no se pudo recargar el historial.");
+        }
+        mensaje.textContent = "Fecha del pago actualizada.";
+    } catch (error) {
+        mensaje.textContent = error.message;
+        if (boton) {
+            boton.disabled = false;
+            boton.textContent = "Guardar";
+        }
+    }
 }
 
 function renderizarCalendarioPagosDB() {
@@ -371,6 +478,7 @@ function renderizarCalendarioPagosDB() {
         const fecha = obtenerFechaPago(numero, {
             fechaInicio: new Date(p.fecha_inicio + "T00:00:00"),
             periodicidad: p.periodicidad,
+            pagos: pagosExistentes,
         });
         filas.push(`
             <tr>
@@ -1090,6 +1198,10 @@ function editarCliente(boton) {
     asignar("apellidosCliente", valor("apellidos"));
     asignar("curpCliente", valor("curp"));
     asignar("fechaNacimientoCliente", valor("fecha_nacimiento"));
+    asignar(
+        "fechaRegistroCliente",
+        cliente.creado_en ? aISOlocal(cliente.creado_en) : ""
+    );
     asignar("direccionCliente", valor("direccion"));
     asignar("telefonoCliente", valor("telefono", fila.cells[2].textContent.trim()));
     asignar("correoCliente", valor("correo", fila.dataset.correo || ""));
@@ -1172,6 +1284,11 @@ if (formularioCliente) {
         const campoIngreso = document.getElementById("ingresoMensualCliente");
         cuerpo.ingreso_mensual = campoIngreso ? campoIngreso.value.trim() : "";
 
+        const campoFechaRegistro = document.getElementById("fechaRegistroCliente");
+        if (campoFechaRegistro && campoFechaRegistro.value) {
+            cuerpo.fecha_registro = campoFechaRegistro.value;
+        }
+
         if (!id) {
             alert("Selecciona un cliente de la tabla para modificarlo.");
             return;
@@ -1244,6 +1361,17 @@ function formatoFecha(fecha) {
 // ------------------------------------------
 // CALCULAR PRÉSTAMO
 // ------------------------------------------
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const campoFechaInicio =
+        document.getElementById("fechaInicio");
+
+    if (campoFechaInicio && !campoFechaInicio.value) {
+        campoFechaInicio.value = aISOlocal(new Date());
+    }
+
+});
 
 async function generarPrestamo() {
 
@@ -1383,28 +1511,13 @@ async function generarPrestamo() {
     // --------------------------------------
 
     const fechaTermino =
-        new Date(fechaInicio);
-
-
-    if (
-        periodicidad === "quincenal"
-    ) {
-
-        fechaTermino.setDate(
-            fechaTermino.getDate() +
-            (
-                numeroPagos * 15
-            )
+        obtenerFechaPago(
+            numeroPagos,
+            {
+                fechaInicio: fechaInicio,
+                periodicidad: periodicidad
+            }
         );
-
-    } else {
-
-        fechaTermino.setMonth(
-            fechaTermino.getMonth() +
-            numeroPagos
-        );
-
-    }
 
 
     // --------------------------------------
@@ -1745,28 +1858,13 @@ function generarCalendarioPagos(
     ) {
 
         const fechaPago =
-            new Date(fechaInicio);
-
-
-        if (
-            periodicidad === "quincenal"
-        ) {
-
-            fechaPago.setDate(
-                fechaPago.getDate() +
-                (
-                    i * 15
-                )
+            obtenerFechaPago(
+                i,
+                {
+                    fechaInicio: fechaInicio,
+                    periodicidad: periodicidad
+                }
             );
-
-        } else {
-
-            fechaPago.setMonth(
-                fechaPago.getMonth() +
-                i
-            );
-
-        }
 
 
         const fila =
@@ -2101,31 +2199,10 @@ function generarReciboPDF() {
     ) {
 
         const fechaPago =
-            new Date(
-                p.fechaInicio
+            obtenerFechaPago(
+                i,
+                p
             );
-
-
-        if (
-            p.periodicidad ===
-            "quincenal"
-        ) {
-
-            fechaPago.setDate(
-                fechaPago.getDate() +
-                (
-                    i * 15
-                )
-            );
-
-        } else {
-
-            fechaPago.setMonth(
-                fechaPago.getMonth() +
-                i
-            );
-
-        }
 
 
         doc.text(
@@ -3345,13 +3422,29 @@ async function generarCalendarioPDF(datos) {
 
 function obtenerFechaPago(numero, prestamo = prestamoActual) {
 
-    const fecha = new Date(prestamo.fechaInicio);
+    const fecha = aFechaLocal(prestamo.fechaInicio);
+    const primerPago = Array.isArray(prestamo.pagos)
+        ? prestamo.pagos.find((pago) => Number(pago.numero_pago) === 1)
+        : null;
 
     if (prestamo.periodicidad === "quincenal") {
-        fecha.setDate(fecha.getDate() + (numero * 15));
-    } else {
-        fecha.setMonth(fecha.getMonth() + numero);
+        return fechaPagoQuincenal(
+            fecha,
+            numero,
+            primerPago ? primerPago.fecha_pago : null
+        );
     }
+
+    if (primerPago) {
+        const fechaPrimerPago = aFechaLocal(primerPago.fecha_pago);
+        if (numero === 1) {
+            return fechaPrimerPago;
+        }
+        fechaPrimerPago.setMonth(fechaPrimerPago.getMonth() + numero - 1);
+        return fechaPrimerPago;
+    }
+
+    fecha.setMonth(fecha.getMonth() + numero);
 
     return fecha;
 }
@@ -3381,13 +3474,14 @@ function obtenerDatosPrestamoPDF() {
         0
     );
     const fechaInicio = new Date(p.fecha_inicio + "T00:00:00");
-    const fechaTermino = new Date(fechaInicio);
-
-    if (p.periodicidad === "quincenal") {
-        fechaTermino.setDate(fechaTermino.getDate() + (p.numero_pagos * 15));
-    } else {
-        fechaTermino.setMonth(fechaTermino.getMonth() + p.numero_pagos);
-    }
+    const fechaTermino = obtenerFechaPago(
+        Number(p.numero_pagos) || 0,
+        {
+            fechaInicio: fechaInicio,
+            periodicidad: p.periodicidad,
+            pagos: pagos,
+        }
+    );
 
     return {
         cliente: p.cliente || "Cliente",
@@ -3805,10 +3899,6 @@ async function cargarFondo() {
             btnGanancia.disabled = !(fondo.ganancia_admin_disponible > 0);
         }
 
-        document.getElementById("porcentajeInversionista").value = fondo.porcentajes.inversionista;
-        document.getElementById("porcentajeFondo").value = fondo.porcentajes.fondo;
-        document.getElementById("porcentajeAdmin").value = fondo.porcentajes.admin;
-
         await cargarInversiones();
 
     } catch (error) {
@@ -4131,37 +4221,6 @@ async function cargarSaludoUsuario() {
 
 document.addEventListener("DOMContentLoaded", cargarSaludoUsuario);
 
-async function guardarPorcentajes() {
-
-    const datos = {
-        inversionista: parseFloat(document.getElementById("porcentajeInversionista").value),
-        fondo: parseFloat(document.getElementById("porcentajeFondo").value),
-        admin: parseFloat(document.getElementById("porcentajeAdmin").value),
-    };
-    const mensaje = document.getElementById("mensajeFondo");
-
-    try {
-        const respuesta = await fetch("/api/configuracion", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(datos),
-        });
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(resultado.error || "No se pudieron guardar los porcentajes.");
-        }
-
-        mensaje.textContent = "Porcentajes guardados correctamente.";
-        mensaje.style.color = "#15803d";
-        window.KreditmxNotifications?.toast("Porcentajes guardados correctamente.", "success");
-
-    } catch (error) {
-        mensaje.textContent = error.message;
-        mensaje.style.color = "#b91c1c";
-    }
-
-}
 // ==========================================
 // CANCELAR PRÉSTAMO (MÓDULO NUEVO PRÉSTAMO)
 // ==========================================
@@ -4329,13 +4388,13 @@ function calcularResumenEdicion(prestamo) {
     const pagoPorPeriodo = total / numeroPagos;
 
     const fechaInicio = new Date(prestamo.fecha_inicio + "T00:00:00");
-    const fechaTermino = new Date(fechaInicio);
-
-    if (periodicidad === "quincenal") {
-        fechaTermino.setDate(fechaTermino.getDate() + numeroPagos * 15);
-    } else {
-        fechaTermino.setMonth(fechaTermino.getMonth() + numeroPagos);
-    }
+    const fechaTermino = obtenerFechaPago(
+        numeroPagos,
+        {
+            fechaInicio: fechaInicio,
+            periodicidad: periodicidad,
+        }
+    );
 
     document.getElementById("resumenMonto").textContent = formatoDinero(monto);
     document.getElementById("resumenInteres").textContent = formatoDinero(incremento);

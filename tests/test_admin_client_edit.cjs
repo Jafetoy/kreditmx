@@ -4,6 +4,8 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+const { aISOlocal } = require("../js/fechas-prestamo.js");
+
 const adminSource = fs.readFileSync(
     path.join(__dirname, "..", "js", "admin.js"),
     "utf8"
@@ -45,6 +47,7 @@ const cliente = {
     ingreso_mensual: 18500.5,
     ocupacion: "Comerciante",
     estado: "EN_REVISION",
+    creado_en: "2026-11-29T18:00:00+00:00",
 };
 
 const ids = [
@@ -54,6 +57,7 @@ const ids = [
     "apellidosCliente",
     "curpCliente",
     "fechaNacimientoCliente",
+    "fechaRegistroCliente",
     "direccionCliente",
     "telefonoCliente",
     "correoCliente",
@@ -90,6 +94,7 @@ function makeHarness(clientes = [cliente]) {
                 id === "formularioCliente" ? formulario : campos[id] || null,
         },
         clientesDisponibles: clientes,
+        aISOlocal,
         mostrarModulo: (modulo) => {
             observado.modulo = modulo;
         },
@@ -124,6 +129,7 @@ test("editarCliente fills every editable text field from the cached client", () 
         apellidosCliente: "López",
         curpCliente: "LOPM900101MDFPRR01",
         fechaNacimientoCliente: "1990-01-01",
+        fechaRegistroCliente: aISOlocal(cliente.creado_en),
         direccionCliente: "Calle Uno 123",
         telefonoCliente: "5512345678",
         correoCliente: "maria@example.com",
@@ -138,7 +144,7 @@ test("editarCliente fills every editable text field from the cached client", () 
     assert.equal(h.observado.modulo, "clientes");
 });
 
-test("saving sends all twelve editable fields to the API", async () => {
+test("saving sends every editable field to the API", async () => {
     const h = makeHarness();
     h.contexto.editarCliente(h.fila);
     await h.guardar()({ preventDefault() {} });
@@ -154,6 +160,7 @@ test("saving sends all twelve editable fields to the API", async () => {
         "curp",
         "direccion",
         "fecha_nacimiento",
+        "fecha_registro",
         "ingreso_mensual",
         "nombre",
         "nombres",
@@ -165,6 +172,16 @@ test("saving sends all twelve editable fields to the API", async () => {
     assert.equal(body.ocupacion, "Comerciante");
     assert.equal(h.observado.limpiado, true);
     assert.equal(h.observado.recargado, true);
+});
+
+test("saving sends the edited registration date", async () => {
+    const h = makeHarness();
+    h.contexto.editarCliente(h.fila);
+    h.campos.fechaRegistroCliente.value = "2026-11-22";
+
+    await h.guardar()({ preventDefault() {} });
+
+    assert.equal(h.observado.fetch.body.fecha_registro, "2026-11-22");
 });
 
 test("editarCliente still works from table cells when the cache is empty", () => {

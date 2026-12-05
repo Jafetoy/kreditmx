@@ -253,7 +253,7 @@
             <div>
                 <h3>Selfie</h3>
                 {% if cliente.comprobante_domicilio_url %}
-                    <a class="btn-documento" href="{{ cliente.comprobante_domicilio_url }}" target="_blank" rel="noopener">Ver selfie</a>
+                    <img class="documento-imagen" src="{{ cliente.comprobante_domicilio_url }}" alt="Selfie del cliente">
                 {% else %}
                     <div class="documento-placeholder"><span>Selfie no disponible</span></div>
                 {% endif %}

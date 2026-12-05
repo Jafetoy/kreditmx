@@ -29,6 +29,7 @@ const token = tokenOculto?.value || parametros.get("token") || tokenRuta;
 
 let pasoActual = 1;
 const TAMANO_MAXIMO = 5 * 1024 * 1024;
+const urlsPreview = new Map();
 
 function mostrarPaso(numero) {
     pasoActual = numero;
@@ -97,6 +98,11 @@ curp.addEventListener("input", function () {
 
 function mostrarPreview(input, contenedor) {
     const archivo = input.files[0];
+    const urlAnterior = urlsPreview.get(input);
+    if (urlAnterior) {
+        URL.revokeObjectURL(urlAnterior);
+        urlsPreview.delete(input);
+    }
     contenedor.replaceChildren();
 
     if (!archivo) {
@@ -115,19 +121,35 @@ function mostrarPreview(input, contenedor) {
         return;
     }
 
-    const lector = new FileReader();
-    lector.onload = function (evento) {
-        const imagen = document.createElement("img");
-        imagen.src = evento.target.result;
-        imagen.alt = `Vista previa de ${archivo.name}`;
-        contenedor.appendChild(imagen);
-    };
-    lector.readAsDataURL(archivo);
+    const urlPreview = URL.createObjectURL(archivo);
+    urlsPreview.set(input, urlPreview);
+    const imagen = document.createElement("img");
+    imagen.src = urlPreview;
+    imagen.alt = `Vista previa de ${archivo.name}`;
+    imagen.decoding = "async";
+    contenedor.appendChild(imagen);
 }
 
 fotoFrente.addEventListener("change", () => mostrarPreview(fotoFrente, previewFrente));
 fotoReverso.addEventListener("change", () => mostrarPreview(fotoReverso, previewReverso));
 comprobanteDomicilio.addEventListener("change", () => mostrarPreview(comprobanteDomicilio, previewComprobante));
+
+document.querySelectorAll("[data-file-input]").forEach((boton) => {
+    boton.addEventListener("click", () => {
+        const input = document.getElementById(boton.dataset.fileInput);
+        if (!input) {
+            return;
+        }
+
+        if (boton.dataset.capture) {
+            input.setAttribute("capture", boton.dataset.capture);
+        } else {
+            input.removeAttribute("capture");
+        }
+
+        input.click();
+    });
+});
 
 btnContinuar.addEventListener("click", () => {
     if (validarPaso(pasoActual)) {
@@ -168,19 +190,30 @@ formulario.addEventListener("submit", async function (evento) {
             method: "POST",
             body: new FormData(formulario),
         });
-        const resultado = await respuesta.json();
+        const resultado = respuesta.headers.get("content-type")?.includes("application/json")
+            ? await respuesta.json()
+            : {};
 
         if (!respuesta.ok) {
-            throw new Error(resultado.error || "No se pudo enviar el expediente.");
+            const mensaje = resultado.error
+                || (respuesta.status === 413
+                    ? "El expediente supera el límite de carga. Cada imagen debe pesar como máximo 5 MB."
+                    : `No se pudo enviar el expediente (error ${respuesta.status}).`);
+            throw new Error(mensaje);
         }
 
         formulario.classList.add("oculto");
         document.querySelector(".registro-progreso")?.classList.add("oculto");
         mensajeExito.classList.remove("oculto");
+        urlsPreview.forEach((url) => URL.revokeObjectURL(url));
+        urlsPreview.clear();
         window.KreditmxNotifications?.toast("Expediente enviado correctamente.", "success");
         window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
-        alert(error.message);
+        const mensaje = error instanceof TypeError
+            ? "No se pudo conectar con el servidor. Revisa tu conexión a internet e intenta enviar de nuevo; tus datos siguen en este formulario."
+            : error.message;
+        alert(mensaje);
         btnEnviar.disabled = false;
         btnEnviar.innerHTML = 'Enviar expediente <span aria-hidden="true">→</span>';
     }

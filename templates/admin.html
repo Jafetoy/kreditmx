@@ -1362,84 +1362,15 @@
         </div>
 
 
-        <!-- PORCENTAJES DE REPARTO -->
+        <!-- DISTRIBUCION DE PAGOS -->
 
         <div class="panel-seccion">
-
             <div class="titulo-seccion">
-                <h2>📊 Reparto de cada pago</h2>
-                <p>Define qué porcentaje del pago va al inversionista, al fondo y al admin. Deben sumar 100.</p>
+                <h2>Distribución de pagos</h2>
+                <p data-payment-allocation-policy>
+                    Los pagos se aplican primero a los intereses pendientes. Esa parte se divide en mitades iguales entre el administrador y el inversionista; al liquidar los intereses, el remanente y los pagos posteriores se asignan al fondo de inversión.
+                </p>
             </div>
-
-            <div class="prestamo-form">
-
-                <div class="campo-prestamo">
-
-                    <label for="porcentajeInversionista">
-                        Inversionista (%)
-                    </label>
-
-                    <input
-                        type="number"
-                        id="porcentajeInversionista"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                    >
-
-                </div>
-
-
-                <div class="campo-prestamo">
-
-                    <label for="porcentajeFondo">
-                        Fondo (%)
-                    </label>
-
-                    <input
-                        type="number"
-                        id="porcentajeFondo"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                    >
-
-                </div>
-
-
-                <div class="campo-prestamo">
-
-                    <label for="porcentajeAdmin">
-                        Admin (%)
-                    </label>
-
-                    <input
-                        type="number"
-                        id="porcentajeAdmin"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                    >
-
-                </div>
-
-
-                <div class="campo-prestamo">
-
-                    <button
-                        type="button"
-                        class="btn-calcular"
-                        onclick="guardarPorcentajes()"
-                    >
-                        Guardar porcentajes
-                    </button>
-
-                </div>
-
-            </div>
-
-            <div id="mensajeFondo" class="mensaje-pago"></div>
-
         </div>
 
 
@@ -1569,6 +1500,11 @@
             <div class="campo-cliente">
                 <label for="fechaNacimientoCliente">Fecha de nacimiento</label>
                 <input type="date" id="fechaNacimientoCliente">
+            </div>
+
+            <div class="campo-cliente">
+                <label for="fechaRegistroCliente">Fecha de registro</label>
+                <input type="date" id="fechaRegistroCliente">
             </div>
 
             <div class="campo-cliente">
@@ -1740,7 +1676,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="/js/session-guard.js"></script>
 <script src="/js/ui-notifications.js?v=202611211136"></script>
-<script src="/js/admin.js?v=confirm-guard-1"></script>
+<script src="/js/fechas-prestamo.js?v=quincenal-2"></script>
+<script src="/js/admin.js?v=interest-first-distribution-1"></script>
 
 </body>
 

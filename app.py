@@ -3,7 +3,7 @@ import os
 import secrets
 import threading
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time
 import math
 from flask import Flask, jsonify, render_template, redirect, request, send_from_directory, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -11,9 +11,11 @@ from werkzeug.utils import secure_filename
 
 from database import conectar, inicializar_base
 from correos import enviar_correo_estado, enviar_recordatorio_pago
+from distribucion_pagos import recalcular_distribuciones_prestamo
 from psycopg2 import Binary
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
 
 app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 
@@ -25,6 +27,15 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = (
     os.getenv("APP_ENV", "").lower() == "production"
 )
+
+
+@app.errorhandler(413)
+def carga_demasiado_grande(error):
+    if request.path == "/api/registro":
+        return jsonify({
+            "error": "El expediente supera el límite de carga. Cada imagen debe pesar como máximo 5 MB.",
+        }), 413
+    return error.get_response()
 
 
 @app.after_request
@@ -491,14 +502,61 @@ def sumar_meses(fecha, meses):
     return date(anio, mes, dia)
 
 
-def fecha_proximo_pago(fecha_inicio, periodicidad, numero_pago):
+def fecha_pago_quincenal(fecha_inicio, numero_pago, fecha_primer_pago=None):
+    """Pago quincenal en el dia 15 y el dia 30 de cada mes.
+
+    Si el mes no llega al dia 30 se usa su ultimo dia. Las fechas
+    anteriores o iguales a la fecha de inicio no cuentan como pago. Si ya
+    existe un primer pago registrado, ese pago ancla las cuotas siguientes.
+    """
+    if fecha_primer_pago:
+        if isinstance(fecha_primer_pago, datetime):
+            fecha_primer_pago = fecha_primer_pago.date()
+        elif not isinstance(fecha_primer_pago, date):
+            fecha_primer_pago = date.fromisoformat(str(fecha_primer_pago)[:10])
+        if numero_pago == 1:
+            return fecha_primer_pago
+        return fecha_pago_quincenal(fecha_primer_pago, numero_pago - 1)
+
+    anio = fecha_inicio.year
+    mes = fecha_inicio.month
+    encontrados = 0
+
+    while True:
+        ultimo_dia = calendar.monthrange(anio, mes)[1]
+
+        for dia in (15, 30):
+            candidata = date(anio, mes, min(dia, ultimo_dia))
+            if candidata > fecha_inicio:
+                encontrados += 1
+                if encontrados == numero_pago:
+                    return candidata
+
+        mes += 1
+        if mes > 12:
+            anio += 1
+            mes = 1
+
+
+def fecha_proximo_pago(fecha_inicio, periodicidad, numero_pago, fecha_primer_pago=None):
     inicio = (
         fecha_inicio
         if isinstance(fecha_inicio, date)
         else date.fromisoformat(str(fecha_inicio)[:10])
     )
+    if isinstance(inicio, datetime):
+        inicio = inicio.date()
+    if fecha_primer_pago:
+        if isinstance(fecha_primer_pago, datetime):
+            fecha_primer_pago = fecha_primer_pago.date()
+        elif not isinstance(fecha_primer_pago, date):
+            fecha_primer_pago = date.fromisoformat(str(fecha_primer_pago)[:10])
+        if numero_pago == 1:
+            return fecha_primer_pago
+        inicio = fecha_primer_pago
+        numero_pago -= 1
     if str(periodicidad).lower() == "quincenal":
-        return inicio + timedelta(days=15 * numero_pago)
+        return fecha_pago_quincenal(inicio, numero_pago)
     return sumar_meses(inicio, numero_pago)
 
 
@@ -525,10 +583,19 @@ def enviar_recordatorios_pagos(hoy=None):
                 continue
 
             cursor.execute(
-                "SELECT numero_pago FROM pagos WHERE prestamo_id = %s",
+                "SELECT numero_pago, fecha_pago FROM pagos WHERE prestamo_id = %s",
                 (prestamo_id,),
             )
-            registrados = {int(fila[0]) for fila in cursor.fetchall()}
+            pagos_registrados = cursor.fetchall()
+            registrados = {int(fila[0]) for fila in pagos_registrados}
+            fecha_primer_pago = next(
+                (
+                    fila[1]
+                    for fila in pagos_registrados
+                    if int(fila[0]) == 1 and len(fila) > 1
+                ),
+                None,
+            )
             numero_pago = next(
                 (
                     numero
@@ -540,7 +607,9 @@ def enviar_recordatorios_pagos(hoy=None):
             if numero_pago is None:
                 continue
 
-            vencimiento = fecha_proximo_pago(fecha_inicio, periodicidad, numero_pago)
+            vencimiento = fecha_proximo_pago(
+                fecha_inicio, periodicidad, numero_pago, fecha_primer_pago
+            )
             dias = (vencimiento - hoy).days
             if dias < 0 or dias > 3:
                 continue
@@ -702,6 +771,21 @@ def actualizar_cliente(cliente_id):
         if ingreso < 0:
             return jsonify({"error": "El ingreso mensual no puede ser negativo."}), 400
         actualizaciones["ingreso_mensual"] = ingreso
+
+    if "fecha_registro" in datos:
+        valor_fecha = str(datos["fecha_registro"] or "").strip()
+        if valor_fecha:
+            try:
+                fecha_registro = date.fromisoformat(valor_fecha[:10])
+            except ValueError:
+                return jsonify(
+                    {"error": "Ingresa una fecha de registro válida."}
+                ), 400
+            # Se guarda al mediodía para que el día no se mueva por la zona
+            # horaria al mostrarlo en el navegador.
+            actualizaciones["creado_en"] = datetime.combine(
+                fecha_registro, time(hour=12)
+            )
 
     if not actualizaciones:
         return jsonify({"error": "No hay datos para actualizar."}), 400
@@ -1081,7 +1165,8 @@ def crear_pago():
     try:
         cursor = conexion.cursor()
         cursor.execute(
-        "SELECT total FROM prestamos WHERE id = %s AND creado_por = %s AND estado = 'ACTIVO'",
+        "SELECT total FROM prestamos WHERE id = %s AND creado_por = %s "
+        "AND estado = 'ACTIVO' FOR UPDATE",
         (int(datos["prestamo_id"]), session.get("usuario_id")),
         )
         prestamo = cursor.fetchone()
@@ -1118,34 +1203,73 @@ def crear_pago():
                 (int(datos["prestamo_id"]),),
             )
 
-        # Reparto del pago entre inversionista, fondo y admin.
-        porcentajes = obtener_porcentajes(cursor)
-        reparto_inversionista = round(monto * porcentajes["inversionista"] / 100, 2)
-        reparto_fondo = round(monto * porcentajes["fondo"] / 100, 2)
-        reparto_admin = round(monto - reparto_inversionista - reparto_fondo, 2)
+        distribuciones = recalcular_distribuciones_prestamo(
+            cursor, int(datos["prestamo_id"])
+        )
+        reparto_pago = next(
+            (reparto for reparto in distribuciones if reparto[0] == pago_id),
+            None,
+        )
+        if reparto_pago is None:
+            raise RuntimeError("No se pudo calcular la distribución del pago.")
 
         conexion.commit()
-        cursor.execute(
-            """
-            INSERT INTO distribucion_pagos (pago_id, inversionista, fondo, admin)
-            VALUES (%s, %s, %s, %s)
-            """,
-            (pago_id, reparto_inversionista, reparto_fondo, reparto_admin),
-        )
-        conexion.commit()
+    except Exception:
+        conexion.rollback()
+        raise
     finally:
         conexion.close()
+
+    _, reparto_inversionista, reparto_fondo, reparto_admin = reparto_pago
 
     return jsonify({
         "success": True,
         "pago_id": pago_id,
         "saldo": nuevo_saldo,
         "reparto": {
-            "inversionista": reparto_inversionista,
-            "fondo": reparto_fondo,
-            "admin": reparto_admin,
+            "inversionista": float(reparto_inversionista),
+            "fondo": float(reparto_fondo),
+            "admin": float(reparto_admin),
         },
     }), 201
+
+
+@app.patch("/api/prestamos/<int:prestamo_id>/pagos/<int:numero_pago>")
+@login_requerido
+def actualizar_fecha_pago(prestamo_id, numero_pago):
+    if not DB_DISPONIBLE:
+        return respuesta_base_no_disponible()
+
+    datos = request.get_json(silent=True) or {}
+    try:
+        fecha_pago = date.fromisoformat(str(datos.get("fecha_pago") or ""))
+    except ValueError:
+        return jsonify({"error": "Ingresa una fecha de pago válida."}), 400
+
+    conexion = conectar()
+    try:
+        cursor = conexion.cursor()
+        cursor.execute(
+            "SELECT pago.numero_pago FROM pagos pago "
+            "JOIN prestamos p ON p.id = pago.prestamo_id "
+            "WHERE pago.prestamo_id = %s AND pago.numero_pago = %s "
+            "AND p.creado_por = %s FOR UPDATE OF p",
+            (prestamo_id, numero_pago, session.get("usuario_id")),
+        )
+        if not cursor.fetchone():
+            return jsonify({"error": "El pago no existe."}), 404
+
+        cursor.execute(
+            "UPDATE pagos SET fecha_pago = %s "
+            "WHERE prestamo_id = %s AND numero_pago = %s",
+            (fecha_pago, prestamo_id, numero_pago),
+        )
+        recalcular_distribuciones_prestamo(cursor, prestamo_id)
+        conexion.commit()
+    finally:
+        conexion.close()
+
+    return jsonify({"success": True, "fecha_pago": fecha_pago.isoformat()})
 
 
 PORCENTAJES_DEFAULT = {"inversionista": 60, "fondo": 20, "admin": 20}
