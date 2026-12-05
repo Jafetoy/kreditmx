@@ -1029,7 +1029,7 @@ def listar_pagos_prestamo(prestamo_id):
     try:
         cursor = conexion.cursor()
         cursor.execute(
-            "SELECT c.nombre, p.total, p.numero_pagos, p.fecha_inicio "
+            "SELECT c.nombre, p.total, p.numero_pagos, p.fecha_inicio, p.periodicidad "
             "FROM prestamos p JOIN clientes c ON c.id = p.cliente_id "
             "WHERE p.id = %s AND p.creado_por = %s",
             (prestamo_id, session.get("usuario_id")),
@@ -1061,6 +1061,7 @@ def listar_pagos_prestamo(prestamo_id):
         "total": float(prestamo[1]),
         "numero_pagos": prestamo[2],
         "fecha_inicio": prestamo[3].isoformat(),
+        "periodicidad": prestamo[4],
         "pagos": pagos,
     })
 
