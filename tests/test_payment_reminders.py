@@ -198,6 +198,40 @@ class PaymentRemindersTest(unittest.TestCase):
             date(2027, 1, 15),
         )
 
+    def test_quincenal_due_dates_skip_next_payday_when_start_is_within_three_days(self):
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 12), "quincenal", 1),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 13), "quincenal", 1),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 14), "quincenal", 1),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 11), "quincenal", 1),
+            date(2026, 12, 15),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 26), "quincenal", 1),
+            date(2026, 12, 30),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 27), "quincenal", 1),
+            date(2027, 1, 15),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2026, 12, 29), "quincenal", 1),
+            date(2027, 1, 15),
+        )
+        self.assertEqual(
+            app_module.fecha_proximo_pago(date(2027, 2, 25), "quincenal", 1),
+            date(2027, 3, 15),
+        )
+
     def test_registered_first_payment_anchors_remaining_quincenal_due_dates(self):
         self.assertEqual(
             app_module.fecha_proximo_pago(

@@ -3,8 +3,8 @@
  *
  * Los pagos vencen el dia 15 y el dia 30 de cada mes. Cuando el mes no
  * llega al dia 30 se usa su ultimo dia (por ejemplo, el 28 o 29 de
- * febrero). Las fechas anteriores o iguales a la fecha de inicio no
- * cuentan como pago.
+ * febrero). Si faltan 3 dias o menos para una quincena desde la fecha
+ * de inicio, esa quincena se salta y el pago cae en la siguiente.
  */
 (function (global) {
     "use strict";
@@ -73,8 +73,9 @@
         while (true) {
             for (const dia of [15, 30]) {
                 const candidata = anclaQuincenal(anio, mes, dia);
+                const diferenciaDias = Math.round((candidata - desde) / 86400000);
 
-                if (candidata > desde) {
+                if (diferenciaDias > 3) {
                     encontrados += 1;
 
                     if (encontrados === numeroPago) {
