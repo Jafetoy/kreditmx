@@ -36,6 +36,17 @@ test("quincenal payments skip dates on or before the start date", () => {
     assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 31), 1)), "2027-01-15");
 });
 
+test("quincenal payments skip the next payday when the start is within 3 days before it", () => {
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 12), 1)), "2026-12-30");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 13), 1)), "2026-12-30");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 14), 1)), "2026-12-30");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 11), 1)), "2026-12-15");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 26), 1)), "2026-12-30");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 27), 1)), "2027-01-15");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2026, 11, 29), 1)), "2027-01-15");
+    assert.equal(iso(fechaPagoQuincenal(new Date(2027, 1, 25), 1)), "2027-03-15");
+});
+
 test("a registered first payment anchors the remaining quincenal schedule", () => {
     const inicio = new Date(2026, 10, 30);
     const primerPago = "2026-11-30";

@@ -505,9 +505,10 @@ def sumar_meses(fecha, meses):
 def fecha_pago_quincenal(fecha_inicio, numero_pago, fecha_primer_pago=None):
     """Pago quincenal en el dia 15 y el dia 30 de cada mes.
 
-    Si el mes no llega al dia 30 se usa su ultimo dia. Las fechas
-    anteriores o iguales a la fecha de inicio no cuentan como pago. Si ya
-    existe un primer pago registrado, ese pago ancla las cuotas siguientes.
+    Si el mes no llega al dia 30 se usa su ultimo dia. Si faltan 3 dias o
+    menos para una quincena desde la fecha de inicio, esa quincena se salta
+    y el pago cae en la siguiente. Si ya existe un primer pago registrado,
+    ese pago ancla las cuotas siguientes.
     """
     if fecha_primer_pago:
         if isinstance(fecha_primer_pago, datetime):
@@ -527,7 +528,7 @@ def fecha_pago_quincenal(fecha_inicio, numero_pago, fecha_primer_pago=None):
 
         for dia in (15, 30):
             candidata = date(anio, mes, min(dia, ultimo_dia))
-            if candidata > fecha_inicio:
+            if (candidata - fecha_inicio).days > 3:
                 encontrados += 1
                 if encontrados == numero_pago:
                     return candidata
